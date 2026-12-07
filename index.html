@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.microsoft.com wss://*.microsoft.com https://*.azure.com wss://*.azure.com; media-src 'self' blob: data:; img-src 'self' data: blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://generativelanguage.googleapis.com; media-src 'self' blob: data:; img-src 'self' data: blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -135,6 +135,9 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
 .spk.on,.spk:hover{color:var(--rtext)}
 .vgraph{width:100%;height:auto;display:block;margin-top:14px}
 .vgraph .vl{font-size:11px;font-weight:600;fill:var(--mute)}.vgraph .va{font-size:18px;font-weight:800;fill:var(--rtext)}
+.notes{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:8px}
+.notes li{border-left:3px solid var(--red);padding:2px 0 2px 12px;font-size:15px}
+.like{font-size:16px;margin-top:6px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .stat{background:var(--panel);border-radius:18px;padding:14px}
 .stat b{display:block;font-size:30px;font-weight:800;font-stretch:116%;line-height:1.1}
@@ -182,7 +185,7 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
 <main>
   <section class="view" id="v-practice" hidden>
     <div class="notice" id="needKey" hidden>
-      <p><b>One-time setup:</b> connect your free Azure Speech account so the lab can hear you.</p>
+      <p><b>One-time setup:</b> add your free Gemini key so the lab can hear you.</p>
       <button class="btn red" data-act="goSetup">Set it up</button>
     </div>
     <div class="lsel"><label>Lesson<select id="lesson"></select></label></div>
@@ -213,7 +216,7 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
     <div class="stats" id="stats"></div>
     <div class="card">
       <h3>Your hardest sounds</h3>
-      <p class="mute" style="font-size:15px;margin-bottom:10px">Average score for each sound across all your tries. Tap one for a tip.</p>
+      <p class="mute" style="font-size:15px;margin-bottom:10px">The sounds Gemini flagged most often in your tries. Tap one for a tip.</p>
       <div class="chips" id="hard"></div>
       <div id="hardTip"></div>
     </div>
@@ -222,36 +225,37 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
       <ul class="hist" id="recent"></ul>
     </div>
     <div class="card">
-      <h3>Free allowance this month</h3>
+      <h3>Gemini checks</h3>
       <div class="usage" id="usage"></div>
-      <p class="mute" style="font-size:14px;margin-top:10px">Counted on this phone. Azure's free tier stops working when you reach the limit; it never charges you.</p>
+      <p class="mute" style="font-size:14px;margin-top:10px">Counted on this phone. Google's free tier allows a limited number of checks per model each day. When one model runs out, the lab switches to another; when all run out, they come back the next day. The free tier never charges you.</p>
     </div>
   </section>
 
   <section class="view" id="v-setup" hidden>
-    <h3 style="margin-top:4px">Connect Azure Speech (one time, free)</h3>
+    <h3 style="margin-top:4px">Connect Gemini (one time, free)</h3>
     <ol class="steps">
-      <li>Open <b>portal.azure.com</b> and sign in, or create a free Microsoft Azure account.</li>
-      <li>Search for <b>Speech</b>, choose <b>Speech service</b>, then <b>Create</b>.</li>
-      <li>Resource group: <b>Create new</b>, call it <b>accent-lab</b>. Region: the one nearest you. Name: anything, e.g. <b>my-accent-lab</b>. Pricing tier: <b>Free F0</b>.</li>
-      <li>Tap <b>Review + create</b>, then <b>Create</b>. Wait until it says it's ready, then <b>Go to resource</b>.</li>
-      <li>Open <b>Keys and Endpoint</b>. Copy <b>KEY 1</b> and note the <b>Location/Region</b>. Paste them below.</li>
+      <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><b>aistudio.google.com/apikey</b></a> and sign in with your Google account.</li>
+      <li>Tap <b>Create API key</b>. If it asks, accept the terms and let it create a project.</li>
+      <li>Copy the key (a long code) and paste it below.</li>
     </ol>
     <div class="form" style="margin-top:16px">
-      <label class="full">Azure Speech key<input type="password" id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste KEY 1 here"></label>
-      <label class="full">Region<select id="regionIn"></select></label>
+      <label class="full">Gemini API key<input type="password" id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key here"></label>
+      <label>Gemini model<select id="modelIn"><option value="auto">Automatic (recommended)</option></select></label>
+      <label>Your first language (optional)<input type="text" id="l1In" autocomplete="off" placeholder="e.g. Vietnamese"></label>
     </div>
     <div class="row"><button class="btn red" data-act="saveKey">Save and test</button><button class="link" data-act="showKey" id="showKeyBtn">Show key</button></div>
     <p class="mute" id="keyMsg" style="font-size:15px;margin-top:8px"></p>
-    <p class="mute" style="font-size:14px;margin-top:6px">Your key is saved only on this phone and is sent only to Microsoft. Use the Free F0 tier so it can never cost you money.</p>
+    <p class="mute" style="font-size:14px;margin-top:6px">Your key is saved only on this phone and is sent only to Google. Your first language helps Gemini spot the mistakes people with that language usually make.</p>
+    <p class="mute" style="font-size:14px;margin-top:6px"><b>Privacy:</b> each recording is sent to Google to be checked; this app never saves it. On Google's free tier, Google may use what you send to improve its products, and people at Google may review it.</p>
     <div class="card">
       <h3>Coach voice</h3>
       <div class="form">
-        <label>American voice<select id="voiceIn"><option value="en-US-AvaNeural">Ava</option></select></label>
+        <label>American voice<select id="voiceIn"></select></label>
         <label><span>Speed: <span id="rateOut"></span></span><input type="range" id="rateIn" min="0.7" max="1.2" step="0.05"></label>
         <label class="tog full" style="color:var(--ink)"><input type="checkbox" id="sndIn"> Show the sounds-like spelling</label>
       </div>
       <div class="row"><button class="btn" data-act="tryVoice">Hear this voice</button></div>
+      <p class="mute" style="font-size:14px;margin-top:10px">These are your iPhone's own voices, so they're free and work offline. For the most natural one: iPhone <b>Settings → Accessibility → Spoken Content → Voices → English</b>, download a voice marked <b>Premium</b> or <b>Enhanced</b> (for example Ava or Zoe), then reopen this app and pick it here.</p>
     </div>
     <div class="card">
       <h3>Your other app</h3>
@@ -260,13 +264,12 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
     </div>
     <div class="card">
       <h3>Your data</h3>
-      <p class="mute" style="font-size:15px">Scores and sentences are kept in this browser on this phone. Recordings are never saved.</p>
+      <p class="mute" style="font-size:15px">Scores and sentences are kept in this browser on this phone. Recordings aren't saved: each one is sent to Google only to be checked.</p>
       <div class="row"><button class="link" id="erase">Erase all my data</button></div>
     </div>
   </section>
 </main>
 <div id="toast" role="status"></div>
-<script src="speech-sdk.min.js"></script>
 <script src="lessons.js"></script>
 <script src="app.js"></script>
 </body>

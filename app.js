@@ -1,6 +1,7 @@
 'use strict';
-/* Accent Lab: Azure Speech listens to every sound; the coach voice is an American Azure voice.
-   The Azure key stays in this browser and goes only to Microsoft. */
+/* Accent Lab: Gemini listens to your recording and coaches each word and sound;
+   the coach voice is the iPhone's own American voice. The Gemini key stays in this
+   browser and goes only to Google. */
 (()=>{
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -8,21 +9,17 @@ const arr=v=>Array.isArray(v)?v:[],obj=v=>v&&typeof v==='object'&&!Array.isArray
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),pad=n=>String(n).padStart(2,'0');
 const num=v=>v===null||v===undefined||v===''||!Number.isFinite(+v)?null:+v;
 const dayKey=(d=new Date())=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,monthKey=()=>dayKey().slice(0,7);
-const SDK=window.SpeechSDK||null;
+/* Google's free daily limits reset at midnight Pacific time */
+const ptDay=()=>{try{return new Date().toLocaleDateString('en-CA',{timeZone:'America/Los_Angeles'})}catch(e){return dayKey()}};
 const SPK='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
-const FREE={stt:5*3600,tts:500000};
 
 /* ---------- saved data (this phone only) ---------- */
-const DEF=()=>({voice:'en-US-AvaNeural',rate:1,snd:true,att:[],ph:{},wd:{},days:{},use:{},mine:[],pos:{}});
+const DEF=()=>({voice:'',rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{}});
 let S=DEF();
-try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),ph:obj(j.ph),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),mine:arr(j.mine).map(String),pos:obj(j.pos)}}catch(e){}
+try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos)}}catch(e){}
 const save=()=>{try{localStorage.setItem('al-state',JSON.stringify(S))}catch(e){toast('This phone’s storage is full.')}};
-let KEY={key:'',region:''};try{KEY={...KEY,...obj(JSON.parse(localStorage.getItem('al-key')))}}catch(e){}
-const hasKey=()=>!!(SDK&&KEY.key&&KEY.region);
-function use(kind,amt){const m=monthKey(),u=S.use[m]||(S.use[m]={stt:0,tts:0});u[kind]=(+u[kind]||0)+amt;const k=Object.keys(S.use).sort();while(k.length>13)delete S.use[k.shift()];save()}
-
-const REGIONS=[['eastus','East US'],['eastus2','East US 2'],['westus','West US'],['westus2','West US 2'],['westus3','West US 3'],['centralus','Central US'],['northcentralus','North Central US'],['southcentralus','South Central US'],['canadacentral','Canada Central'],['brazilsouth','Brazil South'],['northeurope','North Europe'],['westeurope','West Europe'],['uksouth','UK South'],['francecentral','France Central'],['germanywestcentral','Germany West Central'],['switzerlandnorth','Switzerland North'],['swedencentral','Sweden Central'],['southeastasia','Southeast Asia'],['eastasia','East Asia'],['japaneast','Japan East'],['japanwest','Japan West'],['koreacentral','Korea Central'],['centralindia','Central India'],['australiaeast','Australia East'],['uaenorth','UAE North'],['southafricanorth','South Africa North']];
-
+let KEY={key:''};try{const k=obj(JSON.parse(localStorage.getItem('al-key')));if(typeof k.key==='string')KEY={key:k.key}}catch(e){}
+const hasKey=()=>!!KEY.key;
 /* ---------- lessons (shared with the Speaking Coach) ---------- */
 const n1=x=>Array.isArray(x)?{t:String(x[0]||''),s:String(x[1]||'')}:typeof x==='string'?{t:x,s:''}:{t:String(obj(x).t||''),s:String(obj(x).s||'')};
 const LESSONS=arr(window.LESSONS).map(l=>({...l,s:arr(l.s).map(n1)}));
@@ -58,54 +55,154 @@ const PH={'θ':['th in think','Put the tip of your tongue between your teeth and
 const PH_LESSON={'θ':'th','ð':'th','ɹ':'r','r':'r','ɝ':'r','ɚ':'r','l':'rl','v':'vw','w':'vw','æ':'vowels','ɛ':'vowels','ɪ':'vowels','i':'vowels','ʊ':'vowels','u':'vowels','ɑ':'vowels','ʌ':'vowels','t':'flapt','ɾ':'flapt','ʔ':'quiett','d':'ed'};
 const phName=p=>PH[p]?PH[p][0]:'';
 
+
 /* ---------- status, toast ---------- */
-let R=null,scoring=false,loading=0,playing=null;
-function lamp(){const s=R&&!R.stopped?'Listening…':scoring?'Scoring your sounds…':loading?'Loading the voice…':playing?'Playing…':'Ready';$('#status').textContent=s;$('#lamp').classList.toggle('lit',!!(R&&!R.stopped)||!!playing)}
-let toastT;function toast(m){const el=$('#toast');el.textContent=m;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),4200)}
-function needSetup(){toast('First connect your Azure Speech key in Setup.');show('setup')}
+let R=null,scoring=false,playing=null;
+function lamp(){const s=R&&!R.stopped?'Listening…':scoring?'Gemini is listening to you…':playing?'Playing…':'Ready';$('#status').textContent=s;$('#lamp').classList.toggle('lit',!!(R&&!R.stopped)||!!playing)}
+let toastT;function toast(m){const el=$('#toast');el.textContent=m;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),4500)}
+function needSetup(){toast('First add your free Gemini key in Setup.');show('setup')}
 
-/* ---------- Azure ---------- */
-const cfg=()=>SDK.SpeechConfig.fromSubscription(KEY.key,KEY.region);
-function cancelInfo(r){try{const d=SDK.CancellationDetails.fromResult(r);return{code:d.ErrorCode,msg:d.errorDetails||''}}catch(e){return{code:-1,msg:''}}}
-function errText(e){const c=e&&e.code,m=String(e&&e.msg||'');const E=SDK?SDK.CancellationErrorCode:{};
-  if(c===E.AuthenticationFailure||c===E.Forbidden||/401|403|auth/i.test(m))return'Azure didn’t accept your key or region. Check them in Setup.';
-  if(c===E.TooManyRequests||/429|quota/i.test(m))return'Azure says “too many requests”. On the free tier this means this month’s free hours are used up, or two tries overlapped. Wait a moment and try again.';
-  if(c===E.ConnectionFailure||c===E.ServiceTimeout||/network|connect|websocket/i.test(m))return'Can’t reach Azure. Check your internet connection and try again.';
-  return'Azure had a problem'+(m?': '+m.slice(0,140):'.')}
+/* ---------- Gemini ---------- */
+const API='https://generativelanguage.googleapis.com/v1beta/';
+async function gfetch(path,body,ms){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),ms||60000);
+  try{const h={'x-goog-api-key':KEY.key};if(body)h['Content-Type']='application/json';
+    const r=await fetch(API+path,{method:body?'POST':'GET',headers:h,body:body?JSON.stringify(body):undefined,signal:ctl.signal,cache:'no-store',referrerPolicy:'no-referrer'});
+    let j=null,raw='';try{raw=await r.text();j=JSON.parse(raw)}catch(e){}
+    if(!r.ok){const e=obj(obj(j).error);throw{http:r.status,status:String(e.status||''),msg:String(e.message||''),raw:raw.slice(0,3000)}}
+    return obj(j)}
+  catch(e){if(e&&e.http)throw e;throw{net:true,abort:!!(e&&e.name==='AbortError'),msg:String(e&&e.message||e)}}
+  finally{clearTimeout(t)}}
+function gErr(e){const m=String(e&&e.msg||''),h=e&&e.http;
+  if(e&&e.abort)return'Gemini took too long to answer. Try again.';
+  if(e&&e.net)return'Can’t reach Google. Check your internet connection and try again.';
+  if(e&&e.allOut)return'You’ve used all of today’s free Gemini checks. They come back tomorrow.';
+  if(e&&e.busy)return'Gemini is busy or you tried many times in a row. Wait a minute and try again.';
+  if(/location is not supported|not available in your (country|region)|unsupported (country|location)/i.test(m))return'Google says the free Gemini API isn’t available where you are.';
+  if(/API key not valid|API_KEY_INVALID|API key expired|invalid api key/i.test(m)||h===401)return'Google didn’t accept your key. Check it in Setup.';
+  if(h===403)return'Google refused the request. Check your key in Setup'+(m?` (${m.slice(0,120)})`:'')+'.';
+  if(h===429)return'Gemini’s free limit is reached for now. Wait a minute, or try again tomorrow.';
+  if(h>=500)return'Gemini is busy right now. Try again in a moment.';
+  return'Gemini had a problem'+(m?': '+m.slice(0,160):'.')}
 
-/* ---------- audio out ---------- */
+/* models: use whatever Gemini Flash models this key can use, newest stable first */
+let MODELS=[];try{MODELS=arr(JSON.parse(localStorage.getItem('al-models'))).map(String)}catch(e){}
+const FALLBACK=['gemini-flash-latest','gemini-2.5-flash','gemini-flash-lite-latest','gemini-2.5-flash-lite'];
+const usable=n=>/^gemini-/.test(n)&&/flash/.test(n)&&!/tts|image|live|audio|embed|robot|computer|thinking|exp|learnlm|nano|8b/.test(n)&&!/-\d{3}$/.test(n)&&!/preview-\d\d-\d{4}/.test(n);
+const ver=n=>{const m=n.match(/^gemini-(\d+(?:\.\d+)?)/);return m?+m[1]:0};
+function rank(list){const u=[...new Set(list.filter(usable))];const named=u.filter(n=>!/latest/.test(n));const L=named.length?named:u;
+  return L.sort((a,b)=>(/preview/.test(a)-/preview/.test(b))||(ver(b)-ver(a))||(/lite/.test(a)-/lite/.test(b))||a.localeCompare(b)).slice(0,6)}
+async function listModels(){const j=await gfetch('models?pageSize=1000',null,20000);
+  const L=rank(arr(j.models).filter(m=>arr(m.supportedGenerationMethods).includes('generateContent')).map(m=>String(m.name||'').replace(/^models\//,'')));
+  MODELS=L;try{localStorage.setItem('al-models',JSON.stringify(L))}catch(e){}return L}
+const cool={};
+function order(){const base=MODELS.length?MODELS:FALLBACK;const L=S.model&&S.model!=='auto'?[S.model,...base.filter(m=>m!==S.model)]:[...base];const d=ptDay();
+  return L.filter(m=>S.ex[m]!==d&&!(cool[m]>Date.now()))}
+function thinkCfg(m){if(/^gemini-2\.5-flash/.test(m))return{thinkingBudget:0};if(/^gemini-2\.5-pro/.test(m))return{thinkingBudget:128};if(/^gemini-([3-9]|\d\d)/.test(m)||/latest/.test(m))return{thinkingLevel:'low'};return null}
+function count(model,tok){const m=monthKey(),u=S.use[m]||(S.use[m]={req:0,tok:0});u.req=(+u.req||0)+1;u.tok=(+u.tok||0)+(+tok||0);
+  const k=Object.keys(S.use).sort();while(k.length>13)delete S.use[k.shift()];
+  const d=ptDay();if(S.cnt.day!==d)S.cnt={day:d,n:0,by:{}};S.cnt.n++;S.cnt.by[model]=(S.cnt.by[model]||0)+1;save()}
+/* try the best model; on a daily limit move to the next one */
+async function generate(body){const tried=[];let lastErr=null;
+  for(const m of order()){if(tried.length>=4)break;tried.push(m);
+    let tc=thinkCfg(m),schema=true;
+    for(let attempt=0;attempt<3;attempt++){
+      const b=JSON.parse(JSON.stringify(body));b.generationConfig=b.generationConfig||{};if(tc)b.generationConfig.thinkingConfig=tc;if(!schema)delete b.generationConfig.responseSchema;
+      try{const j=await gfetch('models/'+encodeURIComponent(m)+':generateContent',b,90000);count(m,obj(j.usageMetadata).totalTokenCount);return{j,model:m}}
+      catch(e){lastErr=e;const txt=(e.msg||'')+' '+(e.raw||'');
+        if(e.http===400&&tc&&/thinking/i.test(txt)){tc=null;continue}
+        if(e.http===400&&schema&&/schema|propertyOrdering|response_schema|responseSchema/i.test(txt)){schema=false;continue}
+        if(e.http===429){if(/PerDay|per day|daily/i.test(txt)){S.ex[m]=ptDay();save()}else cool[m]=Date.now()+60000;break}
+        if(e.http===404||(e.http===400&&/not found|is not supported for generateContent|unsupported model/i.test(txt))){MODELS=MODELS.filter(x=>x!==m);break}
+        if(e.http>=500){break}
+        throw e}}}
+  const base=MODELS.length?MODELS:FALLBACK,dd=ptDay(),allDay=base.every(m=>S.ex[m]===dd);
+  if(allDay)throw{allOut:true};
+  if(lastErr&&lastErr.http===429)throw{busy:true};
+  if(lastErr&&lastErr.http>=500)throw{busy:true};
+  if(lastErr&&lastErr.http===404)throw{msg:'no Gemini model is available for your key'};
+  if(!tried.length)throw{busy:true};
+  throw lastErr||{msg:'no answer'}}
+const answerText=j=>{const c=arr(j.candidates)[0];const t=arr(obj(obj(c).content).parts).filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('');
+  if(!t)throw{msg:'Gemini gave no answer ('+String(obj(c).finishReason||obj(j.promptFeedback).blockReason||'empty')+'). Try again.'};return t};
+
+/* what we ask Gemini */
+const IPA_LIST=Object.keys(PH).filter(p=>!['r','g'].includes(p)).join(' ');
+const SYS=`You are an expert American English pronunciation coach and phonetician. You listen to a learner's recording and give honest, specific, useful feedback in simple English.
+Rules:
+1. First write in "heard" exactly what you hear, word by word. If there is no clear speech, set "speech" to "none". If they clearly read a different sentence, set "speech" to "different". Otherwise set it to "ok".
+2. Report only mistakes you can actually hear. Never invent errors. If a word sounds fine, mark it good.
+3. Natural American connected speech is CORRECT, not a mistake: flap t (water = WAH-der), linking, weak forms (to = tuh, and = 'n, of = uh, can = kən), contractions, a dropped h in unstressed him/her.
+4. "words": one entry for every word of the target sentence, in order. If they added a word, insert an entry with status "extra" where it happened. status: good = sounds native; close = clear but with a light accent; wrong = a clearly wrong sound or wrong stress; skipped = not said.
+5. For each word that is not good, list in "sounds" each specific sound that was off: "target" = the General American sound in IPA, "said" = the IPA sound you heard instead ("" if it was dropped), "score" 0-100, "tip" = one short, practical instruction (at most 14 words). Use only these IPA symbols: ${IPA_LIST}. Listen especially for dropped or weak final consonants (-t, -d, -s, -z, -ed, -k), th, r and l, v and w, and vowel length. For good words "sounds" is [].
+6. "sounded_like": for words that are not good, how the word sounded in plain English letters (for example "lice" for rice). Empty for good words.
+7. "pause_before": true only if there was an unnatural pause or hesitation right before this word, inside a phrase.
+8. Scores are 0-100: 90-100 = sounds native; 75-89 = clear with a light accent; 60-74 = understandable with a clear accent; below 60 = hard to understand. "sounds" = accuracy of the individual sounds; "flow" = smooth pace with no broken pauses; "melody" = word stress, sentence stress, rhythm and intonation; "complete" = how much of the sentence was said; "overall" = your overall impression of how native it sounded.
+9. "flat" = true if the voice was monotone (very little pitch movement).
+10. "stress", "intonation", "linking": one short sentence each about THIS recording: what was good or what to change.
+11. "top_tips": the 1 to 3 changes that would help most, most important first, each under 20 words.`;
+const STR={type:'STRING'},INT={type:'INTEGER'},BOOL={type:'BOOLEAN'};
+const SCHEMA={type:'OBJECT',properties:{
+  speech:{type:'STRING',enum:['ok','none','different']},heard:STR,
+  words:{type:'ARRAY',items:{type:'OBJECT',properties:{word:STR,status:{type:'STRING',enum:['good','close','wrong','skipped','extra']},score:INT,sounded_like:STR,pause_before:BOOL,
+    sounds:{type:'ARRAY',items:{type:'OBJECT',properties:{target:STR,said:STR,score:INT,tip:STR},required:['target','said','score','tip'],propertyOrdering:['target','said','score','tip']}}},
+    required:['word','status','score','sounded_like','pause_before','sounds'],propertyOrdering:['word','status','score','sounded_like','pause_before','sounds']}},
+  sounds:INT,flow:INT,melody:INT,complete:INT,overall:INT,flat:BOOL,stress:STR,intonation:STR,linking:STR,top_tips:{type:'ARRAY',items:STR}},
+  required:['speech','heard','words','sounds','flow','melody','complete','overall','flat','stress','intonation','linking','top_tips'],
+  propertyOrdering:['speech','heard','words','sounds','flow','melody','complete','overall','flat','stress','intonation','linking','top_tips']};
+function userText(x){const l1=String(S.l1||'').replace(/[^\p{L} ,()-]/gu,'').trim().slice(0,40);
+  return`The recording is a learner reading this sentence aloud${l1?` (their first language is ${l1})`:''}:
+"${x.t}"
+${x.s?`A native General American speaker would say it like this (CAPITALS = stressed syllable, ‿ = words linked together, | = short pause, ↗ or ↘ = voice goes up or down at the end): ${x.s}
+`:''}Listen carefully and judge how close the recording is to a native General American speaker saying this sentence naturally. Answer in JSON.`}
+async function assess(x,b64){const{j,model}=await generate({systemInstruction:{parts:[{text:SYS}]},
+  contents:[{role:'user',parts:[{text:userText(x)},{inline_data:{mime_type:'audio/wav',data:b64}}]}],
+  generationConfig:{responseMimeType:'application/json',responseSchema:SCHEMA}});
+  const t=answerText(j);let o=null;try{o=JSON.parse(t)}catch(e){const m=t.match(/\{[\s\S]*\}/);try{o=m?JSON.parse(m[0]):null}catch(x){}}
+  if(!o)throw{msg:'Gemini’s answer couldn’t be read. Try again.'};return{o,model}}
+
+/* ---------- audio out: the iPhone's own American voices ---------- */
 let AC=null;
 const ac=()=>{if(!AC){const C=window.AudioContext||window.webkitAudioContext;AC=new C()}return AC};
 const audioMode=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}};
-function stopPlay(){const p=playing;playing=null;if(p){try{p.src.stop()}catch(e){}if(p.btn)p.btn.classList.remove('on')}lamp()}
+const SS=window.speechSynthesis||null;
+let VOICES=[];
+const NOVELTY=/^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Ralph|Fred|Kathy|Grandma|Grandpa|Eddy|Flo|Reed|Rocko|Sandy|Shelley)\b/i;
+const FAVV=['Ava','Zoe','Samantha','Allison','Evan','Nathan','Tom','Susan','Joelle','Noelle','Nicky','Aaron'];
+function loadVoices(){if(!SS)return;let all=[];try{all=SS.getVoices()}catch(e){}
+  const us=all.filter(v=>/^en[-_]US/i.test(v.lang)&&!NOVELTY.test(v.name));
+  const rk=v=>(/premium/i.test(v.name)?0:/enhanced/i.test(v.name)?20:/google|natural|online|neural/i.test(v.name)?30:40)+(i=>i<0?15:i)(FAVV.findIndex(f=>v.name.startsWith(f)));
+  VOICES=us.sort((a,b)=>rk(a)-rk(b)||a.name.localeCompare(b.name));if(curView==='setup')fillVoices()}
+const voice=()=>VOICES.find(v=>v.voiceURI===S.voice)||VOICES[0]||null;
+function stopPlay(){const p=playing;playing=null;if(p){if(p.tts){clearTimeout(p.guard);try{SS.cancel()}catch(e){}}else{try{p.src.stop()}catch(e){}}if(p.btn)p.btn.classList.remove('on')}lamp()}
+function speak(text,btn,mul){if(!text)return;if(!SS){toast('This browser has no built-in voices.');return}
+  if(btn&&playing&&playing.btn===btn){stopPlay();return}
+  stopPlay();audioMode('playback');
+  const u=new SpeechSynthesisUtterance(text);u.lang='en-US';const v=voice();if(v)u.voice=v;const rate=clamp((+S.rate||1)*(mul||1),.5,1.5);u.rate=rate;
+  const me={tts:true,btn};playing=me;if(btn)btn.classList.add('on');lamp();
+  const end=()=>{clearTimeout(me.guard);if(playing===me){playing=null;if(btn)btn.classList.remove('on');lamp()}};u.onend=end;u.onerror=end;
+  me.guard=setTimeout(end,2500+text.length*110/rate);/* some phones never say "ended" */
+  try{SS.speak(u)}catch(e){end()}}
 async function playBuf(buf,btn){stopPlay();const a=ac();audioMode('playback');try{await a.resume()}catch(e){}
   const src=a.createBufferSource();src.buffer=buf;src.connect(a.destination);const me={src,btn};playing=me;if(btn)btn.classList.add('on');lamp();
   src.onended=()=>{if(playing===me){playing=null;if(btn)btn.classList.remove('on');lamp()}};src.start()}
-const xmlEsc=s=>String(s).replace(/[<>&'"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]));
-const ttsCache=new Map();
-function synth(text,rate){const k=S.voice+'|'+rate+'|'+text;if(ttsCache.has(k))return ttsCache.get(k);
-  const pr=Math.round((rate-1)*100);
-  const ssml=`<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US"><voice name="${xmlEsc(S.voice)}"><prosody rate="${pr>=0?'+':''}${pr}%">${xmlEsc(text)}</prosody></voice></speak>`;
-  const p=new Promise((ok,bad)=>{const c=cfg();c.speechSynthesisOutputFormat=SDK.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3;const sy=new SDK.SpeechSynthesizer(c,null);
-    sy.speakSsmlAsync(ssml,r=>{try{sy.close()}catch(e){}
-      if(r.reason===SDK.ResultReason.SynthesizingAudioCompleted){use('tts',text.length);ac().decodeAudioData(r.audioData.slice(0)).then(ok,()=>bad({msg:'could not play the audio'}))}else bad(cancelInfo(r))},
-      e=>{try{sy.close()}catch(x){}bad({msg:String(e)})})});
-  ttsCache.set(k,p);p.catch(()=>ttsCache.delete(k));return p}
-let speakTok=0;
-async function speak(text,btn,rate){if(!text)return;if(!hasKey()){needSetup();return}
-  if(btn&&playing&&playing.btn===btn){stopPlay();return}
-  stopPlay();const tok=++speakTok;loading++;lamp();
-  try{const buf=await synth(text,rate||+S.rate||1);if(tok===speakTok&&!R)await playBuf(buf,btn)}catch(e){toast(errText(e))}finally{loading--;lamp()}}
 
-/* ---------- listening: microphone → Azure pronunciation assessment ---------- */
-function resampler(from){let pos=0,last=0,lp=0;const step=from/16000,a=Math.min(1,1-Math.exp(-2*Math.PI*7000/from));
-  return x=>{const f=new Float32Array(x.length);for(let i=0;i<x.length;i++){lp+=a*(x[i]-lp);f[i]=lp}
-    const out=[];while(pos<f.length-1){const i=Math.floor(pos),t=pos-i,u=i<0?last:f[i],v=f[i+1];out.push(u+(v-u)*t);pos+=step}
-    pos-=f.length;last=f[f.length-1];const o=new Int16Array(out.length);for(let i=0;i<out.length;i++)o[i]=clamp(Math.round(out[i]*32767),-32768,32767);return o}}
+/* ---------- listening: record on the phone, then send the clip to Gemini ---------- */
+function resample16(x,from){const step=from/16000,a=Math.min(1,1-Math.exp(-2*Math.PI*7000/from)),f=new Float32Array(x.length);let lp=0;
+  for(let i=0;i<x.length;i++){lp+=a*(x[i]-lp);f[i]=lp}
+  const n=Math.floor((f.length-1)/step),o=new Int16Array(n);for(let k=0;k<n;k++){const p=k*step,i=Math.floor(p),t=p-i,v=f[i]+(f[i+1]-f[i])*t;o[k]=clamp(Math.round(v*32767),-32768,32767)}return o}
+function wav16(pcm){const b=new ArrayBuffer(44+pcm.length*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+pcm.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,pcm.length*2,true);
+  new Int16Array(b,44).set(pcm);return new Uint8Array(b)}
+function b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
+/* cut the silence before and after you speak (keeps a little margin) */
+function trim(x,sr){const fr=Math.round(sr*.02),n=Math.floor(x.length/fr);if(n<5)return x;const db=new Float32Array(n);let pk=-120;
+  for(let i=0;i<n;i++){let s=0;for(let k=i*fr;k<(i+1)*fr;k++)s+=x[k]*x[k];db[i]=10*Math.log10(s/fr+1e-12);if(db[i]>pk)pk=db[i]}
+  const sorted=[...db].sort((a,b)=>a-b),floor=sorted[Math.floor(n*.1)],th=Math.max(floor+12,pk-35);let a=0,b=n-1;while(a<n&&db[a]<th)a++;while(b>a&&db[b]<th)b--;
+  const m=Math.round(.3/.02);return x.subarray(Math.max(0,a-m)*fr,Math.min(n,b+1+m)*fr)}
 function meter(db){const m=$('#meter');const lv=clamp((db+60)/45,0,1);[...m.children].forEach((b,i)=>{const k=1-Math.abs(i-3)/4;b.style.height=(4+22*lv*k*(.7+.3*Math.random())).toFixed(0)+'px'})}
-function setMic(state){const b=$('#mic'),t=$('#micTxt');b.classList.toggle('on',state==='rec');b.disabled=state==='scoring';$('#meter').hidden=state!=='rec';
-  t.textContent=state==='rec'?'Listening… it stops when you finish':state==='scoring'?'Scoring your sounds…':'Tap, then say it';
-  b.setAttribute('aria-label',state==='rec'?'Stop listening':'Tap, then say the sentence');lamp()}
+function setMic(state){const b=$('#mic'),t=$('#micTxt');b.classList.toggle('on',state==='rec');b.disabled=state==='scoring'||!cur();$('#meter').hidden=state!=='rec';
+  t.textContent=state==='rec'?'Listening… it stops when you finish':state==='scoring'?'Gemini is listening to you…':'Tap, then say it';
+  b.setAttribute('aria-label',state==='rec'?'Stop listening':'Tap, then say the sentence');$$('[data-act="mic2"]').forEach(x=>x.disabled=state!=='idle');lamp()}
 async function micClick(){
   if(R&&!R.stopped){stopRec('tap');return}
   if(scoring)return;
@@ -117,37 +214,29 @@ async function micClick(){
   catch(e){audioMode('playback');toast(e&&e.name==='NotAllowedError'?'The microphone is blocked. In Safari, tap “aA” in the address bar → Website Settings → Microphone → Allow.':'Couldn’t open the microphone.');return}
   try{await a.resume()}catch(e){}
   const src=a.createMediaStreamSource(stream),sp=a.createScriptProcessor(4096,1,1),mute=a.createGain();mute.gain.value=0;src.connect(sp);sp.connect(mute);mute.connect(a.destination);
-  const push=SDK.AudioInputStream.createPushStream(SDK.AudioStreamFormat.getWaveFormatPCM(16000,16,1));
-  const c=cfg();c.speechRecognitionLanguage='en-US';c.outputFormat=SDK.OutputFormat.Detailed;
-  c.setProperty(SDK.PropertyId.Speech_SegmentationSilenceTimeoutMs,'1500');c.setProperty(SDK.PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs,'10000');
-  const reco=new SDK.SpeechRecognizer(c,SDK.AudioConfig.fromStreamInput(push));
-  const pa=new SDK.PronunciationAssessmentConfig(x.t,SDK.PronunciationAssessmentGradingSystem.HundredMark,SDK.PronunciationAssessmentGranularity.Phoneme,true);
-  pa.phonemeAlphabet='IPA';pa.nbestPhonemeCount=5;pa.enableProsodyAssessment=true;pa.applyTo(reco);
-  const rs=resampler(a.sampleRate);
-  const me=R={x,stream,src,sp,mute,push,reco,chunks:[],sr:a.sampleRate,t0:Date.now(),speech:false,quiet:0,floor:null,sent:0,stopped:false,done:false};
-  sp.onaudioprocess=e=>{if(me.stopped)return;const d=new Float32Array(e.inputBuffer.getChannelData(0));me.chunks.push(d);const pcm=rs(d);me.sent+=pcm.length;try{push.write(pcm.buffer)}catch(err){}vad(me,d)};
-  reco.recognizeOnceAsync(r=>gotResult(me,r),err=>gotResult(me,null,err));
+  const me=R={x,stream,src,sp,mute,chunks:[],sr:a.sampleRate,t0:Date.now(),speech:false,quiet:0,floor:null,stopped:false};
+  sp.onaudioprocess=e=>{if(me.stopped)return;const d=new Float32Array(e.inputBuffer.getChannelData(0));me.chunks.push(d);vad(me,d)};
   $('#result').innerHTML='';setMic('rec')}
 /* stop by itself about 1.4 s after you finish speaking */
 function vad(me,d){let s=0;for(let i=0;i<d.length;i++)s+=d[i]*d[i];const db=10*Math.log10(s/d.length+1e-12),ms=d.length/me.sr*1000;meter(db);
   me.floor=me.floor===null?db:Math.min(me.floor+.05,db);
   if(db>Math.max(me.floor+15,-55)){me.speech=true;me.quiet=0}else if(me.speech){me.quiet+=ms;if(me.quiet>=1400)stopRec('quiet')}
   const el=Date.now()-me.t0;if(el>25000)stopRec('max');else if(!me.speech&&el>9000)stopRec('none')}
-function stopRec(why){const me=R;if(!me||me.stopped)return;me.stopped=true;me.why=why;
+function stopRec(why){const me=R;if(!me||me.stopped)return;me.stopped=true;R=null;
   try{me.sp.disconnect();me.src.disconnect();me.mute.disconnect()}catch(e){}
   me.stream.getTracks().forEach(t=>t.stop());audioMode('playback');
-  try{me.push.close()}catch(e){}
-  use('stt',me.sent/16000);scoring=true;setMic('scoring')}
-function gotResult(me,r,err){if(me.done)return;me.done=true;if(!me.stopped)stopRec('result');try{me.reco.close()}catch(e){}
-  if(R===me)R=null;scoring=false;setMic('idle');
-  const out=$('#result');
-  if(err||!r){out.innerHTML=`<p class="err">${esc(errText({msg:String(err||'')}))}</p>`;return}
-  if(r.reason===SDK.ResultReason.RecognizedSpeech){let j=null;try{j=JSON.parse(r.properties.getProperty(SDK.PropertyId.SpeechServiceResponse_JsonResult))}catch(e){}
-    if(!j){out.innerHTML='<p class="err">Azure’s answer couldn’t be read. Try again.</p>';return}
-    const A=norm(j,me.x.t);if(!A.words.length){out.innerHTML='<p class="err">Azure didn’t score any words. Try again a little louder.</p>';return}
-    keep(me);record(A,me.x.t);renderResult(A,me);return}
-  if(r.reason===SDK.ResultReason.NoMatch){out.innerHTML='<p class="err">I didn’t hear the sentence. Tap the red button, then speak clearly, close to the phone.</p>';return}
-  out.innerHTML=`<p class="err">${esc(errText(cancelInfo(r)))}</p>`}
+  if(why==='hidden'){setMic('idle');return}
+  if(!me.speech){setMic('idle');$('#result').innerHTML='<p class="err">I didn’t hear you. Tap the red button, then speak clearly, close to the phone.</p>';return}
+  keep(me);scoreIt(me)}
+async function scoreIt(me){scoring=true;setMic('scoring');const out=$('#result');
+  out.innerHTML='<p class="mute" style="margin-top:16px">Gemini is listening to your recording. This takes a few seconds…</p>';
+  try{const data=b64(wav16(resample16(trim(last.x,last.sr),last.sr)));
+    const{o,model}=await assess(me.x,data);const A=gNorm(o);A.model=model;
+    if(A.speech==='none'||!A.words.length)out.innerHTML='<p class="err">Gemini couldn’t hear clear speech. Speak a little louder, close to the phone, and try again.</p>';
+    else if(A.speech==='different')out.innerHTML=`<p class="err">That sounded like a different sentence${A.heard?`: “${esc(A.heard)}”`:''}. Try the sentence on the card.</p><div class="row"><button class="btn red" data-act="mine">${SPK}My recording</button></div>`;
+    else{record(A,me.x.t);renderResult(A,me)}}
+  catch(e){out.innerHTML=`<p class="err">${esc(gErr(e))}</p>`;if(e&&e.http&&(e.http===400||e.http===403)&&/key/i.test(e.msg||''))renderNeed()}
+  finally{scoring=false;setMic('idle')}}
 
 /* the last recording, for playback and the pitch line */
 let last=null;
@@ -155,71 +244,70 @@ function keep(me){let n=0;for(const c of me.chunks)n+=c.length;const x=new Float
 function playMine(btn){if(!last)return;if(!last.buf){const b=ac().createBuffer(1,last.x.length,last.sr);b.getChannelData(0).set(last.x);last.buf=b}
   if(playing&&playing.btn===btn){stopPlay();return}playBuf(last.buf,btn)}
 
-/* ---------- reading Azure's answer (the SDK and REST layouts differ a little) ---------- */
-function norm(j,ref){const nb=arr(j.NBest)[0]||{},pa=obj(nb.PronunciationAssessment||nb);
-  const sc={pron:num(pa.PronScore),acc:num(pa.AccuracyScore),flu:num(pa.FluencyScore),pro:num(pa.ProsodyScore),com:num(pa.CompletenessScore)};
-  const toks=String(ref).split(/\s+/).filter(Boolean);let k=0;
-  const words=arr(nb.Words).map(w=>{const p=obj(w.PronunciationAssessment||w),pr=obj(obj(p.Feedback||w.Feedback).Prosody),br=obj(pr.Break),it=obj(pr.Intonation);
-    const o={w:String(w.Word||''),acc:num(p.AccuracyScore),err:String(p.ErrorType||'None'),mono:arr(it.ErrorTypes).includes('Monotone'),
-      ph:arr(w.Phonemes).map(q=>{const qp=obj(q.PronunciationAssessment||q),nbp=arr(qp.NBestPhonemes);return{p:String(q.Phoneme||''),acc:num(qp.AccuracyScore),said:nbp[0]?String(nbp[0].Phoneme||''):''}})};
-    if(o.err!=='Insertion'){const prev=k>0?toks[k-1]||'':'',punct=/[,;:.!?—–-]$/.test(prev);
-      /* Azure's break feedback: confidence above 0.75 counts; a missing pause only matters after punctuation */
-      o.unexp=!punct&&(num(obj(br.UnexpectedBreak).Confidence)>.75||arr(br.ErrorTypes).includes('UnexpectedBreak')||o.err==='UnexpectedBreak');
-      o.miss=punct&&(num(obj(br.MissingBreak).Confidence)>.75||arr(br.ErrorTypes).includes('MissingBreak')||o.err==='MissingBreak');k++}
-    if(o.err==='Monotone')o.mono=true;
-    return o});
-  return{sc,words,heard:String(j.DisplayText||nb.Display||''),mono:words.some(w=>w.mono)}}
+/* ---------- reading Gemini's answer ---------- */
+function nIPA(x){let s=String(x||'').replace(/[\/\[\]ˈˌːˑ.͜͡\s]/g,'');
+  const M={r:'ɹ',g:'ɡ','ɜ':'ɝ','ɜɹ':'ɝ','ɜr':'ɝ','əɹ':'ɚ','ər':'ɚ','ɒ':'ɑ','əʊ':'oʊ',o:'oʊ',e:'eɪ','ɐ':'ʌ','ɫ':'l','ʧ':'tʃ','ʤ':'dʒ',a:'ɑ','ɑː':'ɑ','iː':'i','uː':'u'};return M[s]||s}
+const STATUS={skipped:'Omission',extra:'Insertion',wrong:'Mispronunciation'};
+function gNorm(o){o=obj(o);const sc={pron:num(o.overall),acc:num(o.sounds),flu:num(o.flow),pro:num(o.melody),com:num(o.complete)};
+  for(const k in sc)if(sc[k]!==null)sc[k]=clamp(Math.round(sc[k]),0,100);
+  const words=arr(o.words).map(w=>{w=obj(w);const st=['good','close','wrong','skipped','extra'].includes(w.status)?w.status:'good',err=STATUS[st]||'None';
+    return{w:String(w.word||'').trim(),st,err,acc:err==='Insertion'?null:num(w.score)===null?null:clamp(Math.round(num(w.score)),0,100),like:st==='good'?'':String(w.sounded_like||'').trim(),unexp:!!w.pause_before&&err!=='Insertion',
+      ph:st==='good'?[]:arr(w.sounds).map(q=>({p:nIPA(obj(q).target),said:nIPA(obj(q).said),acc:num(obj(q).score)===null?null:clamp(Math.round(num(obj(q).score)),0,100),tip:String(obj(q).tip||'').trim()})).filter(q=>q.p)}}).filter(w=>w.w);
+  if(sc.pron===null){const v=[sc.acc,sc.flu,sc.pro,sc.com].filter(x=>x!==null);sc.pron=v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null}
+  const notes=[['Stress',o.stress],['Melody',o.intonation],['Linking',o.linking]].map(([k,v])=>[k,String(v||'').trim()]).filter(x=>x[1]);
+  return{sc,words,heard:String(o.heard||''),mono:!!o.flat,notes,tips:arr(o.top_tips).map(t=>String(t).trim()).filter(Boolean).slice(0,3),speech:['ok','none','different'].includes(o.speech)?o.speech:'ok'}}
 const main=sc=>sc.pron??sc.acc??0;
 function record(A,t){const s=Math.round(main(A.sc));
   S.att.unshift({t:t.slice(0,200),at:Date.now(),s,sc:A.sc});if(S.att.length>300)S.att.length=300;
   const d=S.days[dayKey()]||(S.days[dayKey()]={n:0,sum:0});d.n++;d.sum+=s;const dk=Object.keys(S.days).sort();while(dk.length>400)delete S.days[dk.shift()];
-  for(const w of A.words){if(w.err==='Insertion'||w.acc===null)continue;const key=w.w.toLowerCase().replace(/[^a-z'’-]/g,'');
+  for(const w of A.words){if(w.err==='Insertion'||w.err==='Omission'||w.acc===null)continue;const key=w.w.toLowerCase().replace(/[^a-z'’-]/g,'');
     if(key){const v=S.wd[key]||(S.wd[key]=[0,0]);v[0]+=w.acc;v[1]++}
-    if(w.err!=='Omission')for(const q of w.ph){if(!q.p||q.acc===null)continue;const v=S.ph[q.p]||(S.ph[q.p]=[0,0]);v[0]+=q.acc;v[1]++}}
-  const wk=Object.keys(S.wd);if(wk.length>500){wk.sort((a,b)=>S.wd[b][0]/S.wd[b][1]-S.wd[a][0]/S.wd[a][1]);for(const w of wk.slice(0,wk.length-500))delete S.wd[w]}
+    const seen=new Set();for(const q of w.ph){if(seen.has(q.p))continue;seen.add(q.p);const v=S.snds[q.p]||(S.snds[q.p]=[0,0]);v[0]++;v[1]+=q.acc??50}}
+  const wk=Object.keys(S.wd);if(wk.length>500){wk.sort((a,b)=>S.wd[b][1]-S.wd[a][1]);for(const w of wk.slice(500))delete S.wd[w]}
   save();renderHead()}
 
 /* ---------- showing the result ---------- */
 let lastA=null,lastMe=null;
-const band=v=>v===null?'':v>=85?'good':v>=60?'ok':'bad';
+const wcls=w=>w.err==='Omission'?'omit':w.err==='Insertion'?'ins':w.st==='wrong'?'bad':w.st==='close'?'ok':'good';
 function renderResult(A,me){lastA=A;lastMe=me;const s=A.sc,m=Math.round(main(s));
   const verdict=m>=90?'Sounds native. Great job!':m>=75?'Very good. Polish the underlined words.':m>=60?'Getting there. Tap the red words to see which sounds to fix.':'Keep going: listen slowly, copy the rhythm, then try again.';
   const bars=[['Sounds','acc','each sound'],['Smooth flow','flu','pauses'],['Rhythm and melody','pro','stress, intonation'],['Every word','com','nothing skipped']];
-  const unexp=A.words.filter(w=>w.unexp).map(w=>w.w),miss=A.words.filter(w=>w.miss).map(w=>w.w),om=A.words.filter(w=>w.err==='Omission').map(w=>w.w),ins=A.words.filter(w=>w.err==='Insertion').map(w=>w.w);
+  const unexp=A.words.filter(w=>w.unexp).map(w=>w.w),om=A.words.filter(w=>w.err==='Omission').map(w=>w.w),ins=A.words.filter(w=>w.err==='Insertion').map(w=>w.w);
   const notes=[];
   if(A.mono)notes.push('Your voice stayed flat (monotone). Make the stressed words higher and longer, and let the end go clearly up or down.');
-  if(unexp.length)notes.push(`You paused in the middle of a chunk, before: <b>${unexp.map(esc).join(', ')}</b>. Keep those words flowing.`);
-  if(miss.length)notes.push(`Take a short pause at the comma or period, before: <b>${miss.map(esc).join(', ')}</b>.`);
+  if(unexp.length)notes.push(`You paused in the middle of a phrase, before: <b>${unexp.map(esc).join(', ')}</b>. Keep those words flowing.`);
   if(om.length)notes.push(`You skipped: <b>${om.map(esc).join(', ')}</b>.`);
-  if(ins.length)notes.push(`Extra words Azure heard: <b>${ins.map(esc).join(', ')}</b>.`);
-  const ws=A.words.map((w,i)=>{const cls=w.err==='Omission'?'omit':w.err==='Insertion'?'ins':band(w.acc)||'good';
-    return`${w.unexp?'<span class="brk" title="pause here">⏸</span>':''}<button class="wd ${cls}" data-wi="${i}" aria-label="${esc(w.w)}, ${w.err==='Omission'?'skipped':w.acc===null?'':Math.round(w.acc)+' points'}">${esc(w.w)}</button>`}).join('');
+  if(ins.length)notes.push(`Extra words Gemini heard: <b>${ins.map(esc).join(', ')}</b>.`);
+  const coach=[...A.tips.map((t,i)=>`<li><b>${i?'Next':'Fix first'}:</b> ${esc(t)}</li>`),...A.notes.map(([k,v])=>`<li><b>${esc(k)}:</b> ${esc(v)}</li>`)].join('');
+  const ws=A.words.map((w,i)=>`${w.unexp?'<span class="brk" title="pause here">⏸</span>':''}<button class="wd ${wcls(w)}" data-wi="${i}" aria-label="${esc(w.w)}, ${w.err==='Omission'?'skipped':w.err==='Insertion'?'extra word':esc(w.st)}">${esc(w.w)}</button>`).join('');
   let graph='';try{const P=pattern(me.x.s),G=analyze(last.x,last.sr);if(G&&!G.few)graph=`<h3>Your melody</h3><p class="mute" style="font-size:14px">The line is your pitch, the red dots your beats${P?'; below are the target beats from the sounds-like spelling':''}.</p>${vcSVG(G,P)}`}catch(e){}
   $('#result').innerHTML=`<div class="res">
     <div class="rhead"><div class="ovr"><b>${m}</b><span>overall</span></div><p>${verdict}</p></div>
     <div class="scores">${bars.map(([l,k,h])=>{const v=s[k];return`<div class="bar"><span>${l}<small>${h}</small></span><div class="track"><i style="width:${v===null?0:clamp(v,0,100)}%"></i></div><b>${v===null?'–':Math.round(v)}</b></div>`}).join('')}</div>
     ${notes.map(n=>`<p class="banner">${n}</p>`).join('')}
-    <h3>Tap a word to see each sound</h3>
+    ${coach?`<h3>Coach’s notes</h3><ul class="notes">${coach}</ul>`:''}
+    <h3>Tap a word to see what to fix</h3>
     <div class="wds">${ws}</div>
-    <div class="key"><span style="--sw:transparent">good</span><span style="--sw:#e0a020">almost</span><span style="--sw:var(--red)">work on it</span>${unexp.length?'<span style="--sw:transparent">⏸ extra pause</span>':''}</div>
+    <div class="key"><span style="--sw:var(--line)">good</span><span style="--sw:#e0a020">almost</span><span style="--sw:var(--red)">work on it</span>${unexp.length?'<span style="--sw:transparent">⏸ extra pause</span>':''}</div>
     <div id="wdet"></div>
-    <p class="mute" style="font-size:14px;margin-top:10px">Azure heard: “${esc(A.heard)}”</p>
+    <p class="mute" style="font-size:14px;margin-top:10px">Gemini heard: “${esc(A.heard)}”</p>
     <div class="row"><button class="btn red" data-act="mine">${SPK}My recording</button><button class="btn" data-act="play2">${SPK}Coach</button><button class="btn ink" data-act="mic2">Try again</button></div>
-    ${graph}</div>`;
-  let worst=-1,wv=101;A.words.forEach((w,i)=>{if(w.err!=='Insertion'&&w.err!=='Omission'&&w.acc!==null&&w.acc<wv){wv=w.acc;worst=i}});
-  if(worst>=0&&wv<85)wordDetail(worst);
+    ${graph}
+    <p class="mute" style="font-size:12px;margin-top:12px">Checked by ${esc(A.model||'Gemini')}. AI feedback can be wrong sometimes: trust what you hear when you compare your recording with the coach.</p></div>`;
+  let worst=-1,wv=101;A.words.forEach((w,i)=>{if(w.err!=='Insertion'&&w.err!=='Omission'&&w.st!=='good'){const v=w.acc??50;if(v<wv){wv=v;worst=i}}});
+  if(worst>=0)wordDetail(worst);
   requestAnimationFrame(()=>$('#result').scrollIntoView({behavior:'smooth',block:'start'}))}
 function wordDetail(i){const A=lastA;if(!A)return;const w=A.words[i];if(!w)return;$$('.wd').forEach(b=>b.classList.toggle('sel',+b.dataset.wi===i));
-  const box=$('#wdet');const head=`<h4>${esc(w.w)} ${w.acc!==null&&w.err!=='Omission'?`<span class="tag">${Math.round(w.acc)}</span>`:''}<button class="spk" data-say="${esc(w.w)}" data-rate=".75" aria-label="Hear it slowly">${SPK}</button></h4>`;
+  const box=$('#wdet');const head=`<h4>${esc(w.w)} ${w.acc!==null&&w.err!=='Omission'?`<span class="tag">${w.acc}</span>`:''}<button class="spk" data-say="${esc(w.w)}" data-rate=".75" aria-label="Hear it slowly">${SPK}</button></h4>`;
   if(w.err==='Omission'){box.innerHTML=`<div class="wdet">${head}<p>You didn’t say this word. Listen slowly and say every word.</p></div>`;return}
-  if(w.err==='Insertion'){box.innerHTML=`<div class="wdet">${head}<p>This word isn’t in the sentence, so it isn’t scored.</p></div>`;return}
-  const chips=w.ph.map(q=>{const b=band(q.acc),diff=q.said&&q.said!==q.p&&q.acc!==null&&q.acc<70;
-    return`<span class="ph ${b==='good'?'':b}" title="${esc(phName(q.p))}"><b>${esc(q.p)}</b><small>${q.acc===null?'':Math.round(q.acc)}${diff?` · said ${esc(q.said)}`:''}</small></span>`}).join('');
-  const weak=w.ph.filter(q=>q.acc!==null&&q.acc<70).sort((a,b)=>a.acc-b.acc).slice(0,3);
-  const tips=weak.map(q=>{const P=PH[q.p],said=q.said&&q.said!==q.p?q.said:'';
-    return`<li><b class="ipa">/${esc(q.p)}/</b>${P?` as in <b>${esc(P[0].replace(/^[^ ]+ in /,''))}</b> (${esc(P[0].split(' in ')[0])})`:''}: ${esc(P?P[1]:'Listen slowly and copy this sound.')}${said?`<br><span class="mute">You said /<span class="ipa">${esc(said)}</span>/${PH[said]?`, like the ${esc(PH[said][0])}`:''}.</span>`:''}</li>`}).join('');
-  box.innerHTML=`<div class="wdet">${head}<p class="lbl" style="margin:8px 0 0">Each sound (out of 100)</p><div class="phs">${chips||'<span class="mute">No sound details for this word.</span>'}</div>
-    ${tips?`<ul class="tips">${tips}</ul>`:w.acc!==null&&w.acc<85?'<p style="margin-top:10px;font-size:15px">Each sound is close. The stress or timing may be off: listen slowly and copy the rhythm.</p>':''}</div>`}
+  if(w.err==='Insertion'){box.innerHTML=`<div class="wdet">${head}<p>This word isn’t in the sentence.</p></div>`;return}
+  if(w.st==='good'){box.innerHTML=`<div class="wdet">${head}<p>This word sounded good.</p></div>`;return}
+  const like=w.like&&w.like.toLowerCase()!==w.w.toLowerCase()?`<p class="like">It sounded like “<b>${esc(w.like)}</b>”.</p>`:'';
+  const chips=w.ph.map(q=>`<span class="ph ${q.acc!==null&&q.acc>=60?'ok':'bad'}" title="${esc(phName(q.p))}"><b>/${esc(q.p)}/</b><small>${q.said&&q.said!==q.p?`said /${esc(q.said)}/`:q.said===''?'dropped':''}${q.acc!==null?` · ${q.acc}`:''}</small></span>`).join('');
+  const tips=w.ph.slice(0,3).map(q=>{const P=PH[q.p];const how=P&&P[1]!==q.tip?P[1]:'';
+    return`<li><b class="ipa">/${esc(q.p)}/</b>${P?` as in <b>${esc(P[0].replace(/^[^ ]+ in /,''))}</b>`:''}: ${esc(q.tip||(P?P[1]:'Listen slowly and copy this sound.'))}${how&&q.tip?`<br><span class="mute">How to make it: ${esc(how)}</span>`:''}${q.said&&q.said!==q.p?`<br><span class="mute">You said /<span class="ipa">${esc(q.said)}</span>/${PH[q.said]?`, like the ${esc(PH[q.said][0])}`:''}.</span>`:''}</li>`}).join('');
+  box.innerHTML=`<div class="wdet">${head}${like}${chips?`<p class="lbl" style="margin:8px 0 0">The sounds to fix</p><div class="phs">${chips}</div>`:''}
+    ${tips?`<ul class="tips">${tips}</ul>`:'<p style="margin-top:10px;font-size:15px">Close. The stress or timing may be a little off: listen slowly and copy the rhythm.</p>'}</div>`}
 
 /* ---------- pitch line and beats (same as the Speaking Coach's voice check) ---------- */
 const pct=(a,q)=>a[Math.min(a.length-1,Math.max(0,Math.floor(a.length*q)))];
@@ -284,7 +372,6 @@ function vcSVG(A,P){const W=320,H=P?150:108,t0=A.t0,dur=Math.max(.3,A.t1-t0),X=t
     if(P.end)g+=`<text x="${W-8}" y="146" class="va" text-anchor="end">${P.end==='up'?'↗':'↘'}</text>`}
   return`<svg class="vgraph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Your pitch line and beats${P?', with the target beats below':''}">${g}</svg>`}
 
-
 /* ---------- practice card ---------- */
 function renderSets(){const L=allSets(),c=curSet(),wid=warmFor();
   $('#lesson').innerHTML=GROUPS.map(([g,lab])=>{const xs=L.filter(x=>x.g===g);return xs.length?`<optgroup label="${esc(lab)}">${xs.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}${x.id===wid?' (today)':''}</option>`).join('')}</optgroup>`:''}).join('');
@@ -301,6 +388,7 @@ function renderCard(){const st=curSet(),n=st.s.length;idx=clamp(idx,0,Math.max(0
 function renderMine(){$('#mineList').innerHTML=S.mine.map((t,i)=>`<li><span>${esc(t)}</span><button class="link" data-del="${i}">Delete</button></li>`).join('')}
 function step(d){if(R&&!R.stopped)return;const n=curSet().s.length;if(!n)return;idx=(idx+d+n)%n;stopPlay();renderCard()}
 
+
 /* ---------- header and progress ---------- */
 const RC=2*Math.PI*34;
 function renderHead(){const d=S.days[dayKey()],avg=d&&d.n?Math.round(d.sum/d.n):null;
@@ -310,37 +398,33 @@ function renderHead(){const d=S.days[dayKey()],avg=d&&d.n?Math.round(d.sum/d.n):
 function streak(){let n=0;const d=new Date();if(!(S.days[dayKey(d)]||{}).n)d.setDate(d.getDate()-1);while((S.days[dayKey(d)]||{}).n){n++;d.setDate(d.getDate()-1)}return n}
 function renderProgress(){const t=S.days[dayKey()]||{n:0,sum:0};let n7=0,s7=0;for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);const v=S.days[dayKey(d)];if(v){n7+=v.n;s7+=v.sum}}
   $('#stats').innerHTML=[[t.n,'tries today'],[t.n?Math.round(t.sum/t.n):'–','today’s average'],[n7?Math.round(s7/n7):'–','7-day average'],[streak(),'day streak']].map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
-  const H=Object.entries(S.ph).filter(([,v])=>v[1]>=3).map(([p,v])=>[p,Math.round(v[0]/v[1]),v[1]]).sort((a,b)=>a[1]-b[1]).slice(0,10);
-  $('#hard').innerHTML=H.length?H.map(([p,a])=>`<button class="chip" data-ph="${esc(p)}"><span class="ipa">/${esc(p)}/</span> <small>${esc(phName(p).split(' in ')[0]?'as in '+phName(p).replace(/^[^ ]+ in /,''):'')} · ${a}</small></button>`).join(''):'<p class="mute" style="font-size:15px">Practice a few sentences and your weakest sounds will show up here.</p>';
+  const H=Object.entries(S.snds).filter(([,v])=>arr(v)[0]>=2).map(([p,v])=>[p,v[0],Math.round(v[1]/v[0])]).sort((a,b)=>b[1]-a[1]||a[2]-b[2]).slice(0,10);
+  $('#hard').innerHTML=H.length?H.map(([p,n])=>`<button class="chip" data-ph="${esc(p)}"><span class="ipa">/${esc(p)}/</span> <small>${PH[p]?'as in '+esc(PH[p][0].replace(/^[^ ]+ in /,''))+' · ':''}${n}×</small></button>`).join(''):'<p class="mute" style="font-size:15px">Practice a few sentences and the sounds you miss most will show up here.</p>';
   $('#hardTip').innerHTML='';
   $('#recent').innerHTML=S.att.length?S.att.slice(0,15).map(a=>`<li><b style="font-weight:600">${esc(a.t)}</b><span>${a.s} · ${new Date(a.at).toLocaleDateString('en',{month:'short',day:'numeric'})}</span></li>`).join(''):'<li class="mute">No tries yet.</li>';
-  const u=S.use[monthKey()]||{stt:0,tts:0},um=(+u.stt||0)/60<10?((+u.stt||0)/60).toFixed(1):Math.round((+u.stt||0)/60),tc=Math.round(+u.tts||0);
-  $('#usage').innerHTML=`<div><b>Listening:</b> ${um} of 300 minutes<div class="track"><i style="width:${clamp(u.stt/FREE.stt*100,0,100).toFixed(1)}%"></i></div></div><div><b>Coach voice:</b> ${tc.toLocaleString()} of 500,000 characters<div class="track"><i style="width:${clamp(u.tts/FREE.tts*100,0,100).toFixed(1)}%"></i></div></div>`}
+  const c=S.cnt.day===ptDay()?S.cnt:{n:0,by:{}},u=S.use[monthKey()]||{req:0},d=ptDay();
+  const ex=Object.entries(S.ex).filter(([,v])=>v===d).map(([m])=>m);
+  $('#usage').innerHTML=`<div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="stat"><b>${c.n}</b><span>checks today</span></div><div class="stat"><b>${+u.req||0}</b><span>this month</span></div></div>`+
+    (Object.keys(c.by||{}).length?`<p class="mute" style="font-size:14px">Today by model: ${Object.entries(c.by).map(([m,n])=>`${esc(m)} ${n}${ex.includes(m)?' (limit reached)':''}`).join(' · ')}</p>`:'')}
 function phTip(p){const P=PH[p],ls=PH_LESSON[p],L=ls&&LESSONS.find(l=>l.id===ls);$$('#hard .chip').forEach(b=>b.classList.toggle('sel',b.dataset.ph===p));
   $('#hardTip').innerHTML=`<ul class="tips"><li><b class="ipa">/${esc(p)}/</b>${P?` as in <b>${esc(P[0].replace(/^[^ ]+ in /,''))}</b>: ${esc(P[1])}`:': listen slowly and copy this sound.'}${L?`<div class="row" style="margin-top:8px"><button class="btn red" data-go="${esc(L.id)}">Practice: ${esc(L.name)}</button></div>`:''}</li></ul>`}
 
 /* ---------- setup ---------- */
-function fillSetup(){$('#regionIn').innerHTML='<option value="">Choose your region</option>'+REGIONS.map(([v,l])=>`<option value="${v}">${l} (${v})</option>`).join('');
-  $('#keyIn').value=KEY.key;$('#regionIn').value=KEY.region;$('#rateIn').value=S.rate;$('#rateOut').textContent=(+S.rate).toFixed(2).replace(/0$/,'')+'×';$('#sndIn').checked=!!S.snd;
-  $('#keyMsg').textContent=hasKey()?'Connected. Your key is saved on this phone.':SDK?'':'The Microsoft speech toolkit didn’t load. Check your connection and reload the page.';
-  fillVoices()}
-let VOICES=[];try{VOICES=arr(JSON.parse(localStorage.getItem('al-voices')))}catch(e){}
-const FAV=['Ava','Andrew','Emma','Brian','Jenny','Guy','Aria','Davis','Jane','Jason','Sara','Tony','Nancy','Michelle'];
-function fillVoices(){const L=VOICES.length?VOICES:[{n:'en-US-AvaNeural',l:'Ava',g:'Female'},{n:'en-US-AndrewNeural',l:'Andrew',g:'Male'},{n:'en-US-EmmaNeural',l:'Emma',g:'Female'},{n:'en-US-BrianNeural',l:'Brian',g:'Male'},{n:'en-US-JennyNeural',l:'Jenny',g:'Female'},{n:'en-US-GuyNeural',l:'Guy',g:'Male'}];
-  $('#voiceIn').innerHTML=L.map(v=>`<option value="${esc(v.n)}">${esc(v.l)}${v.g?` (${esc(v.g.toLowerCase())})`:''}</option>`).join('');
-  if(!L.some(v=>v.n===S.voice)){S.voice=L[0].n;save()}$('#voiceIn').value=S.voice}
-async function loadVoices(){if(!hasKey())return;try{const sy=new SDK.SpeechSynthesizer(cfg(),null);const r=await sy.getVoicesAsync('en-US');try{sy.close()}catch(e){}
-  const G=SDK.SynthesisVoiceGender||{};
-  const L=arr(r&&r.voices).filter(v=>v.locale==='en-US'&&/Neural$/.test(v.shortName||'')&&!/HD|:/.test(v.shortName)).map(v=>({n:v.shortName,l:v.localName||v.shortName,g:G[v.gender]||''}))
-    .sort((a,b)=>{const ia=FAV.findIndex(f=>a.n==='en-US-'+f+'Neural'),ib=FAV.findIndex(f=>b.n==='en-US-'+f+'Neural');return(ia<0?99:ia)-(ib<0?99:ib)||a.l.localeCompare(b.l)});
-  if(L.length){VOICES=L;try{localStorage.setItem('al-voices',JSON.stringify(L))}catch(e){}fillVoices()}}catch(e){}}
-async function saveKey(){const key=$('#keyIn').value.trim(),region=$('#regionIn').value;const msg=$('#keyMsg');
-  if(!SDK){msg.textContent='The Microsoft speech toolkit didn’t load. Reload the page.';return}
-  if(!key||!region){msg.textContent='Paste your key and choose your region.';return}
-  ac().resume().catch(()=>{});KEY={key,region};msg.textContent='Testing…';ttsCache.clear();
-  try{const buf=await synth('Great. Your accent lab is ready.',+S.rate||1);
-    try{localStorage.setItem('al-key',JSON.stringify(KEY))}catch(e){}msg.textContent='Connected. Your key is saved on this phone.';playBuf(buf,null);loadVoices();renderNeed()}
-  catch(e){KEY={key:'',region:''};try{const old=obj(JSON.parse(localStorage.getItem('al-key')));if(old.key)KEY={key:old.key,region:old.region}}catch(x){}msg.textContent=errText(e);renderNeed()}}
+const rateTxt=r=>(+r).toFixed(2).replace(/0$/,'')+'×';
+function fillSetup(){$('#keyIn').value=KEY.key;$('#l1In').value=S.l1||'';$('#rateIn').value=S.rate;$('#rateOut').textContent=rateTxt(S.rate);$('#sndIn').checked=!!S.snd;
+  $('#keyMsg').textContent=hasKey()?'Connected. Your key is saved on this phone.':'';fillModels();fillVoices()}
+function fillModels(){const L=MODELS.length?MODELS:[];$('#modelIn').innerHTML='<option value="auto">Automatic (recommended)</option>'+L.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('');
+  $('#modelIn').value=L.includes(S.model)?S.model:'auto'}
+function fillVoices(){const el=$('#voiceIn');if(!VOICES.length){el.innerHTML='<option value="">Default American voice</option>';return}
+  el.innerHTML=VOICES.map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)}</option>`).join('');const v=voice();el.value=v?v.voiceURI:''}
+async function saveKey(){const key=$('#keyIn').value.trim().replace(/\s+/g,''),msg=$('#keyMsg');S.l1=$('#l1In').value.trim().slice(0,40);save();
+  if(!key){msg.textContent='Paste your key first.';return}
+  const old=KEY;KEY={key};msg.textContent='Testing…';
+  try{const L=await listModels();if(!L.length)throw{msg:'your key works, but no Gemini Flash model is available for it'};
+    const{j}=await generate({contents:[{role:'user',parts:[{text:'Reply with the single word OK.'}]}]});answerText(j);
+    try{localStorage.setItem('al-key',JSON.stringify(KEY))}catch(e){}
+    msg.textContent='Connected. Your key is saved on this phone.';fillModels();renderNeed()}
+  catch(e){KEY=old;msg.textContent=gErr(e);renderNeed()}}
 const renderNeed=()=>{$('#needKey').hidden=hasKey()};
 
 /* ---------- routing ---------- */
@@ -358,12 +442,12 @@ const ACT={mic:micClick,mic2:()=>{micClick()},play:()=>{const x=cur();if(x)speak
   prev:()=>step(-1),next:()=>step(1),goSetup:()=>show('setup'),saveKey,
   showKey:()=>{const k=$('#keyIn'),on=k.type==='password';k.type=on?'text':'password';$('#showKeyBtn').textContent=on?'Hide key':'Show key'},
   tryVoice:()=>speak('Hi! Can I get a bottle of water? I’m gonna practice my American accent today.',null),
-  addMine:()=>{const v=$('#mineIn').value.trim().replace(/\s+/g,' ');if(!v)return;if(v.length>200){toast('Keep it under 200 characters (Azure scores up to 30 seconds).');return}
+  addMine:()=>{const v=$('#mineIn').value.trim().replace(/\s+/g,' ');if(!v)return;if(v.length>200){toast('Keep it under 200 characters.');return}
     S.mine.push(v);save();$('#mineIn').value='';setId='mine';idx=S.mine.length-1;renderSets();renderCard()}};
 document.addEventListener('click',e=>{if(AC&&AC.state!=='running')AC.resume().catch(()=>{});
-  const t=e.target.closest('button,[data-say]');if(!t)return;
+  const t=e.target.closest('button,[data-say]');if(!t||t.disabled)return;
   if(t.dataset.tab){show(t.dataset.tab);return}
-  if(t.dataset.say!==undefined){speak(t.dataset.say,t,+t.dataset.rate||0);return}
+  if(t.dataset.say!==undefined){speak(t.dataset.say,t,+t.dataset.rate||1);return}
   if(t.dataset.wi!==undefined){wordDetail(+t.dataset.wi);return}
   if(t.dataset.ph){phTip(t.dataset.ph);return}
   if(t.dataset.go){setId=t.dataset.go;idx=0;show('practice');renderCard();return}
@@ -374,16 +458,19 @@ $('#hideTxt').addEventListener('change',()=>renderCard());
 for(const id of ['#target','#snd'])$(id).addEventListener('click',()=>{$('#target').classList.remove('hid');$('#snd').classList.remove('hid')});
 $('#mineIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ACT.addMine()}});
 $('#voiceIn').addEventListener('change',e=>{S.voice=e.target.value;save();speak('Hi! This is how I sound.',null)});
-$('#rateIn').addEventListener('input',e=>{S.rate=+e.target.value;$('#rateOut').textContent=(+S.rate).toFixed(2).replace(/0$/,'')+'×'});
+$('#modelIn').addEventListener('change',e=>{S.model=e.target.value;save()});
+$('#l1In').addEventListener('change',e=>{S.l1=e.target.value.trim().slice(0,40);save()});
+$('#rateIn').addEventListener('input',e=>{S.rate=+e.target.value;$('#rateOut').textContent=rateTxt(S.rate)});
 $('#rateIn').addEventListener('change',()=>{save();speak('This is my speaking speed.',null)});
 $('#sndIn').addEventListener('change',e=>{S.snd=e.target.checked;save();renderCard()});
 let eraseArm=0;
 $('#erase').addEventListener('click',()=>{const b=$('#erase');if(Date.now()-eraseArm>4000){eraseArm=Date.now();b.textContent='Tap again to erase everything, including your key';setTimeout(()=>{b.textContent='Erase all my data'},4000);return}
-  try{localStorage.removeItem('al-state');localStorage.removeItem('al-key');localStorage.removeItem('al-voices')}catch(e){}S=DEF();KEY={key:'',region:''};VOICES=[];ttsCache.clear();b.textContent='Erase all my data';fillSetup();renderHead();renderNeed();toast('All your data and your key were erased.')});
+  try{['al-state','al-key','al-models','al-voices'].forEach(k=>localStorage.removeItem(k))}catch(e){}S=DEF();KEY={key:''};MODELS=[];b.textContent='Erase all my data';fillSetup();renderHead();renderNeed();toast('All your data and your key were erased.')});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(R&&!R.stopped)stopRec('hidden');stopPlay()}});
+if(SS){loadVoices();try{SS.addEventListener('voiceschanged',loadVoices)}catch(e){SS.onvoiceschanged=loadVoices}}
 
 /* ---------- start ---------- */
 renderHead();renderSets();renderCard();go(location.hash.slice(1));
-if(hasKey()&&!VOICES.length)loadVoices();
-window.__al={norm,S:()=>S};
+if(hasKey()&&!MODELS.length)listModels().then(()=>{if(curView==='setup')fillModels()}).catch(()=>{});
+window.__al={gNorm,nIPA,rank,S:()=>S};
 })();
