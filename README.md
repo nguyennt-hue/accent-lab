@@ -2,6 +2,9 @@
 
 A small phone web app for practicing an American English accent.
 
+- **Today:** the same daily topic as the Speaking Coach, with a review of your saved fixes, an accent warm-up, native phrases, and speaking: talk it through with the coach or speak on your own for 1 to 3 minutes and get a full report.
+- **Talk:** role-play conversations (job interview, coffee shop, doctor and more). You answer out loud; Gemini hears you, replies, and shows how an American would say it.
+- **Notebook:** every correction is saved in Progress and comes back for review after 1, 3, 7, 14, 30 and 60 days.
 - **Feedback:** Google Gemini listens to each recording and points out the words and sounds to fix, plus stress, rhythm and intonation.
 - **Check-up:** every two weeks, the same 10 sentences and a one-minute talk, so you can see (and hear) whether you're improving.
 - **Coach voice:** the iPhone's own American voices (free, offline).

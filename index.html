@@ -18,8 +18,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
 <style>
 /* Accent Lab: the Speaking Coach's sister. Same radio-booth look: white and ink with one on-air red. */
-:root{color-scheme:light;--bg:#fff;--ink:#171512;--mute:#6a655d;--line:#e5e1da;--panel:#f4f2ee;--red:#d4321f;--rtext:#c02a18;--redsoft:#fdebe7;--ok:#1f7a4d}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121110;--ink:#f2efe9;--mute:#a69f96;--line:#2e2c29;--panel:#1d1c1a;--rtext:#ff7d6c;--redsoft:#3a1d18;--ok:#5fd39a}}
+:root{color-scheme:light;--bg:#fff;--ink:#171512;--mute:#6a655d;--line:#e5e1da;--panel:#f4f2ee;--red:#d4321f;--rtext:#c02a18;--redsoft:#fdebe7;--ok:#1f7a4d;--rinv:#ff7d6c}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121110;--ink:#f2efe9;--mute:#a69f96;--line:#2e2c29;--panel:#1d1c1a;--rtext:#ff7d6c;--redsoft:#3a1d18;--ok:#5fd39a;--rinv:#c02a18}}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
@@ -50,7 +50,7 @@ h1{font-size:clamp(30px,8vw,44px);font-weight:800}
 .ringtxt b{font-size:24px;font-stretch:116%}
 .ringtxt span{font-size:12px}
 .tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
-.tabs .in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0 max(3vw,8px)}
+.tabs .in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0 max(3vw,8px)}
 .tab{appearance:none;border:0;background:none;min-height:52px;font-weight:700;font-size:16px;color:var(--mute);border-bottom:3px solid transparent;padding:0 4px}
 .tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
 main{max-width:720px;margin:0 auto;padding:16px max(4vw,14px) calc(48px + env(safe-area-inset-bottom))}
@@ -157,6 +157,82 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
 .mine{list-style:none;padding:0;margin:10px 0 0}
 .mine li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .err{color:var(--rtext);margin-top:10px}
+h2{font-size:clamp(26px,6.6vw,36px);font-weight:800}
+.gear{border:0;background:rgba(255,255,255,.18);color:#fff;width:38px;height:38px;border-radius:50%;display:inline-grid;place-items:center;vertical-align:middle;margin-left:4px;position:relative;top:-3px}
+.cue{background:var(--ink);color:var(--bg);border-radius:26px;padding:22px 20px 18px}
+.cue .lbl{color:inherit;opacity:.72}
+.cue .sub2{font-size:14px;font-weight:700;opacity:.72;margin:16px 0 6px}
+.cue ul{margin:0;padding-left:20px;font-size:16px}
+.cue .chip{background:transparent;color:inherit;border-color:rgba(127,127,127,.5);font-weight:500}
+.cue .chip.on{border-color:var(--red)}
+.cue .btn:not(.red){background:rgba(127,127,127,.24);color:inherit}
+.cue .link{color:inherit;opacity:.8}
+.cue .row .btn{flex:1 1 200px}
+.cue .snd{color:inherit;opacity:.82}.cue .snd .st{color:inherit}.cue .snd .lk,.cue .snd .tg,.cue .snd .ar{color:var(--rinv)}
+.cue .spk{color:inherit;opacity:.8}
+.badge{display:inline-flex;margin-top:12px;background:var(--red);color:#fff;border-radius:999px;padding:4px 12px;font-size:14px;font-weight:700}
+.plan{list-style:none;margin:20px 0 0;padding:0}
+.plan>li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;padding:16px 0 6px;border-top:1px solid rgba(127,127,127,.35)}
+.num{width:30px;height:30px;border-radius:50%;border:2px solid currentColor;display:grid;place-items:center;font-weight:800;font-size:15px;opacity:.8}
+.plan li.done .num{background:var(--red);border-color:var(--red);color:#fff;opacity:1}
+.plan h4{margin:3px 0 2px;font-size:18px;font-weight:800;font-stretch:110%}
+.plan .note{font-size:15px;opacity:.8}
+.plan .note .snd{font-size:15px;opacity:1}
+.plan .row{margin-top:10px}
+.plist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:12px}
+.plist li{border-left:2px solid rgba(127,127,127,.45);padding-left:12px}
+.plist small{display:block;font-size:14px;opacity:.75;margin-top:2px}
+.solo{margin-top:22px}
+.solo h3{margin-top:0}
+.timer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--panel);border-radius:999px;padding:4px}
+.seg button{border:0;background:none;min-height:40px;padding:0 14px;border-radius:999px;font-weight:700;font-size:15px;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.sclock{font-size:clamp(40px,11vw,56px);font-weight:800;font-stretch:118%;font-variant-numeric:tabular-nums;line-height:1}
+.sclock.over{color:var(--rtext)}
+.rep{border-top:2px solid var(--ink);margin-top:22px;padding-top:16px}
+.rephead{display:flex;gap:16px;align-items:center}
+.lev{background:var(--red);color:#fff;border-radius:18px;padding:10px 14px;text-align:center;flex:none}
+.lev .lbl{color:#fff;opacity:.85;margin:0}
+.lev b{font-size:34px;font-stretch:118%;line-height:1}
+.fixes{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.fixes li{display:grid;gap:2px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.fixes s{color:var(--mute)}
+.fixes small{font-size:14px;color:var(--mute)}
+.ups{padding-left:18px;margin:0}
+.model{background:var(--panel);border-radius:16px;padding:14px 16px}
+.better{font-weight:700;font-size:17px}
+.spk.sm{width:36px;height:36px;margin:-8px 0}
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.chips.scroll::-webkit-scrollbar{display:none}
+.chips.scroll .chip{flex:none}
+.log{display:flex;flex-direction:column;gap:10px;padding:16px 0 10px;min-height:40vh}
+.msg{max-width:88%;padding:11px 14px;border-radius:20px}
+.msg.p{align-self:flex-start;background:var(--panel);border-bottom-left-radius:6px;display:flex;gap:6px;align-items:flex-start}
+.msg.l{align-self:flex-end;background:var(--ink);color:var(--bg);border-bottom-right-radius:6px}
+.msg p{padding-top:2px}
+.msg .spk{margin:-8px -8px -8px 0;flex:none}
+.typing{display:flex;gap:5px;padding:16px}
+.typing i{width:8px;height:8px;border-radius:50%;background:var(--mute);animation:dot 1s infinite alternate}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes dot{to{opacity:.25}}
+.fb{align-self:flex-end;max-width:88%;font-size:15px;border-left:3px solid var(--red);padding:4px 0 4px 12px;margin-bottom:6px}
+.fb.ok{border-color:var(--line);color:var(--mute)}
+.fb.bad{border-color:var(--mute);align-self:stretch}
+.fb ul{margin:6px 0 0;padding-left:18px;color:var(--mute)}
+.mis{font-size:14px;color:var(--rtext);margin-top:6px}
+.empty{background:var(--panel);border-radius:22px;padding:24px 20px;display:grid;gap:10px;justify-items:start}
+.composer{position:sticky;bottom:0;background:var(--bg);padding:10px 0 calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);display:flex;gap:14px;align-items:center;justify-content:center;z-index:4}
+.composer .micbig{width:64px;height:64px;flex:none}
+.composer .miclbl{text-align:left}
+.wk{display:flex;justify-content:space-between;gap:12px;width:100%;border:0;background:none;padding:10px 0;text-align:left;font-size:15px;min-height:48px;align-items:center}
+.wk span{white-space:nowrap;color:var(--mute);font-size:14px;flex:none}
+.wk .ok{color:var(--rtext);font-weight:700}
+.nact{display:flex;gap:4px;margin-top:2px}
+.icon{border:0;background:none;color:var(--mute);width:40px;height:40px;border-radius:50%;display:grid;place-items:center}
+.said{font-size:15px;margin-top:8px}
+@media(max-width:600px){.wk{flex-direction:column;align-items:flex-start;gap:2px}}
+@media(max-width:430px){.tab{font-size:14px;padding:0 1px}}
 .ckhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .ckhead .link{min-height:32px;padding:0}
 .cktarget{font-size:clamp(22px,6vw,28px);font-weight:700;line-height:1.3;margin:12px 0 4px}
@@ -181,7 +257,7 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
 <header class="top">
   <div class="in">
     <div>
-      <h1>Accent Lab</h1>
+      <h1>Accent Lab <button class="gear" data-tab="setup" aria-label="Setup"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></h1>
       <p class="air"><span id="lamp" class="lamp"></span><span id="status">Ready</span></p>
       <p class="sub" id="todayTxt"></p>
     </div>
@@ -192,20 +268,75 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
   </div>
 </header>
 <nav class="tabs" aria-label="Sections"><div class="in" role="tablist">
+  <button class="tab" role="tab" data-tab="today">Today</button>
+  <button class="tab" role="tab" data-tab="talk">Talk</button>
   <button class="tab" role="tab" data-tab="practice">Practice</button>
   <button class="tab" role="tab" data-tab="check">Check-up</button>
   <button class="tab" role="tab" data-tab="progress">Progress</button>
-  <button class="tab" role="tab" data-tab="setup">Setup</button>
 </div></nav>
 <main>
-  <section class="view" id="v-practice" hidden>
-    <div class="notice" id="needKey" hidden>
+  <section class="view" id="v-today" hidden>
+    <div class="notice needKey" hidden>
       <p><b>One-time setup:</b> add your free Gemini key so the lab can hear you.</p>
       <button class="btn red" data-act="goSetup">Set it up</button>
     </div>
     <div class="notice" id="ckNote" hidden>
       <p id="ckNoteTxt"></p>
       <button class="btn red" data-act="goCheck">Go to the check-up</button>
+    </div>
+    <article class="cue">
+      <p class="lbl" id="dMeta"></p>
+      <h2 id="dTitle"></h2>
+      <p class="badge" id="dDone" hidden>Done for today</p>
+      <p class="sub2">Ideas to cover</p>
+      <ul id="dHints"></ul>
+      <ol class="plan" aria-label="Today's plan">
+        <li id="st0" hidden><span class="num" aria-hidden="true">1</span><div><h4>Say it again</h4><p class="note" id="revTxt"></p><div class="row"><button class="btn" data-act="review" id="revBtn">Start the review</button></div></div></li>
+        <li id="st1"><span class="num" aria-hidden="true">1</span><div><h4>Accent warm-up</h4><p class="note" id="warmTxt"></p><div class="row"><button class="btn" data-act="warm" id="warmBtn">Start the warm-up</button></div></div></li>
+        <li id="st2"><span class="num" aria-hidden="true">2</span><div><h4>Native phrases</h4><p class="note" id="phrTxt"></p><div id="phrBox"></div></div></li>
+        <li id="st3"><span class="num" aria-hidden="true">3</span><div><h4>Speak</h4><p class="note">Starters to try (tap to hear):</p><div class="chips" id="dPhr" style="margin-top:8px"></div>
+          <div class="row"><button class="btn red" data-act="dTalk">Talk it through with the coach</button><button class="btn" data-act="dSolo">Speak on my own</button></div></div></li>
+      </ol>
+      <div class="row" style="margin-top:6px;justify-content:space-between"><button class="link" data-act="dOther">Give me a different topic</button><button class="link" data-act="dBack" id="dBack" hidden>Back to today's topic</button></div>
+    </article>
+    <div class="solo" id="solo" hidden>
+      <h3>Speak on my own</h3>
+      <div class="timer">
+        <div class="seg" id="durSeg" role="group" aria-label="Speaking time"><button data-dur="60">1 min</button><button data-dur="120">2 min</button><button data-dur="180">3 min</button></div>
+        <div class="sclock" id="soloClock">2:00</div>
+      </div>
+      <div class="speak">
+        <button class="micbig" id="soloMic" data-act="soloMic" aria-label="Record your answer"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <div class="meter" id="soloMeter" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p class="miclbl" id="soloTxt">Tap and start talking. Keep going until the time is up, and don’t stop to fix mistakes.</p>
+      </div>
+      <div id="report"></div>
+    </div>
+    <div class="card">
+      <h3>This week's topics</h3>
+      <ul class="hist" id="week"></ul>
+    </div>
+  </section>
+
+  <section class="view" id="v-talk" hidden>
+    <div class="notice needKey" hidden>
+      <p><b>One-time setup:</b> add your free Gemini key so the coach can hear you.</p>
+      <button class="btn red" data-act="goSetup">Set it up</button>
+    </div>
+    <div class="chips scroll" id="scen" aria-label="Situation"></div>
+    <div id="customBox" hidden style="margin-top:8px"><input type="text" id="customIn" placeholder="Describe a situation, e.g. negotiating rent with my landlord" aria-label="Describe your situation"></div>
+    <div class="bar2" style="margin-top:6px"><label class="tog"><input type="checkbox" id="autoT"> Read replies aloud</label><button class="link" data-act="restart">New conversation</button></div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <div class="composer">
+      <button class="micbig" id="talkMic" data-act="talkMic" aria-label="Answer out loud"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <div><div class="meter" id="talkMeter" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="miclbl" id="talkTxt">Tap and answer out loud</p></div>
+    </div>
+  </section>
+
+  <section class="view" id="v-practice" hidden>
+    <div class="notice needKey" id="needKey" hidden>
+      <p><b>One-time setup:</b> add your free Gemini key so the lab can hear you.</p>
+      <button class="btn red" data-act="goSetup">Set it up</button>
     </div>
     <div class="lsel"><label>Lesson<select id="lesson"></select></label></div>
     <div class="tipc"><h3 id="lsName"></h3><p id="lsTip"></p></div>
@@ -217,9 +348,12 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
     </div>
     <div class="shadow" id="card">
       <div class="bar2"><p class="lbl" id="pos" style="margin:0"></p><label class="tog"><input type="checkbox" id="hideTxt"> Hide text</label></div>
+      <p class="mute said" id="said" hidden></p>
       <p class="target" id="target"></p>
       <p class="snd big" id="snd"></p>
       <p class="legend" id="legend"><b>CAPITALS</b> = stressed · <i>‿</i> = run the words together · <i>|</i> = short pause · <i>↗ ↘</i> = voice goes up / down</p>
+      <button class="link" data-act="mk" id="mkBtn" hidden></button>
+      <div id="mkOut"></div>
       <div class="row"><button class="btn" id="play" data-act="play"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>Listen</button><button class="btn" id="slow" data-act="slow">Slowly</button></div>
       <div class="speak">
         <button class="micbig" id="mic" data-act="mic" aria-label="Tap, then say the sentence"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
@@ -228,7 +362,7 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
       </div>
     </div>
     <div id="result" aria-live="polite"></div>
-    <div class="row"><button class="btn" data-act="prev">Previous</button><button class="btn" data-act="next">Next sentence</button></div>
+    <div class="row"><button class="btn" data-act="prev">Previous</button><button class="btn" data-act="next">Next sentence</button><button class="btn" data-act="gen" id="genBtn">New sentences</button></div>
   </section>
 
   <section class="view" id="v-check" hidden>
@@ -244,6 +378,17 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
       <div class="chips" id="hard"></div>
       <div id="hardTip"></div>
       <div class="row"><button class="btn red" data-act="drill" id="drillBtn" hidden>New sentences for these sounds</button></div>
+    </div>
+    <div class="card">
+      <h3>Notebook</h3>
+      <p class="mute" style="font-size:15px">Every correction from Talk and Today is saved here, with how an American would say it. Tap the speaker to hear one, or practice them out loud.</p>
+      <div class="row" style="margin-top:10px"><button class="btn red" data-act="nbPractice">Practice these out loud</button></div>
+      <div id="notes" style="margin-top:14px"></div>
+      <p class="mute" id="noteMore" style="font-size:14px;margin-top:8px"></p>
+    </div>
+    <div class="card">
+      <h3>Speak on my own: results</h3>
+      <ul class="hist" id="shist"></ul>
     </div>
     <div class="card">
       <h3>Recent tries</h3>
@@ -273,6 +418,14 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
     <p class="mute" style="font-size:14px;margin-top:6px">Your key is saved only on this phone and is sent only to Google. Your first language helps Gemini spot the mistakes people with that language usually make.</p>
     <p class="mute" style="font-size:14px;margin-top:6px"><b>Privacy:</b> each recording is sent to Google to be checked. Practice recordings aren't kept; your one-minute check-up talks are kept on this phone only, so you can hear your progress. On Google's free tier, Google may use what you send to improve its products, and people at Google may review it.</p>
     <div class="card">
+      <h3>Your coach</h3>
+      <div class="form">
+        <label>My level<select id="lvlIn"><option value="A2">Beginner (A2)</option><option value="B1">Intermediate (B1–B2)</option><option value="C1">Advanced (C1)</option></select></label>
+        <label>Explain mistakes in<select id="langIn"></select></label>
+        <label class="tog full" style="color:var(--ink)"><input type="checkbox" id="autoIn"> Read the coach’s replies aloud in Talk</label>
+      </div>
+    </div>
+    <div class="card">
       <h3>Coach voice</h3>
       <div class="form">
         <label>American voice<select id="voiceIn"></select></label>
@@ -283,11 +436,6 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
       <p class="mute" style="font-size:14px;margin-top:10px">These are your iPhone's own voices, so they're free and work offline. For the most natural one: iPhone <b>Settings → Accessibility → Spoken Content → Voices → English</b>, download a voice marked <b>Premium</b> or <b>Enhanced</b> (for example Ava or Zoe), then reopen this app and pick it here.</p>
     </div>
     <div class="card">
-      <h3>Your other app</h3>
-      <p class="mute" style="font-size:15px">Conversations, daily topics and corrections are in the Speaking Coach.</p>
-      <div class="row"><a class="btn ink" href="https://claude.ai/artifact/Ezch8G8upb7VXc4n8sHkfY" target="_blank" rel="noopener">Open the Speaking Coach</a></div>
-    </div>
-    <div class="card">
       <h3>Your data</h3>
       <p class="mute" style="font-size:15px">Scores, sentences and your one-minute check-up talks are kept in this browser on this phone. Practice recordings aren't kept: each one is sent to Google only to be checked. Add the app to your Home Screen so iPhone doesn't clear this data.</p>
       <div class="row"><button class="link" id="erase">Erase all my data</button></div>
@@ -296,6 +444,7 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
 </main>
 <div id="toast" role="status"></div>
 <script src="lessons.js"></script>
+<script src="topics.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

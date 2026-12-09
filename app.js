@@ -14,9 +14,9 @@ const ptDay=()=>{try{return new Date().toLocaleDateString('en-CA',{timeZone:'Ame
 const SPK='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 
 /* ---------- saved data (this phone only) ---------- */
-const DEF=()=>({voice:'',rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:'',checks:[],chk:null});
+const DEF=()=>({voice:'',rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:'',checks:[],chk:null,lvl:'B1',lang:'English',auto:true,daily:{},notes:[],hist:[],phr:{}});
 let S=DEF();
-try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||''),checks:arr(j.checks).filter(r=>r&&r.at).map(r=>({snds:{},tips:[],probs:[],...r})),chk:j.chk&&typeof j.chk==='object'&&Array.isArray(j.chk.res)?j.chk:null}}catch(e){}
+try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||''),checks:arr(j.checks).filter(r=>r&&r.at).map(r=>({snds:{},tips:[],probs:[],...r})),chk:j.chk&&typeof j.chk==='object'&&Array.isArray(j.chk.res)?j.chk:null,daily:obj(j.daily),notes:arr(j.notes).filter(n=>n&&n.better),hist:arr(j.hist),phr:obj(j.phr)}}catch(e){}
 const save=()=>{try{localStorage.setItem('al-state',JSON.stringify(S))}catch(e){toast('This phone’s storage is full.')}};
 let KEY={key:''};try{const k=obj(JSON.parse(localStorage.getItem('al-key')));if(typeof k.key==='string')KEY={key:k.key}}catch(e){}
 const hasKey=()=>!!KEY.key;
@@ -33,6 +33,11 @@ function allSets(){const L=[...LESSONS];
   if(tw.length)L.push({id:'tricky',g:'y',name:'My tricky words',tip:'The single words that scored lowest for you. Say each one slowly first, then at normal speed.',s:tw});
   const dr=S.drill.map(n1).filter(x=>x.t);
   if(dr.length)L.push({id:'drill',g:'y',name:'My hardest sounds',tip:`Sentences Gemini wrote for the sounds you miss most${S.drillFor?`: ${S.drillFor}`:''}. Make a new set any time in Progress.`,s:dr});
+  const ph=arr(S.phr['t'+shownId]).map(n1).filter(x=>x.t),tp=TOP[shownId];
+  if(ph.length&&tp)L.push({id:'phr',g:'y',name:'Topic phrases',tip:`Phrases an American might use for “${tp.t}” Say each one as a single chunk.`,focus:'natural everyday American phrases for talking about this topic: '+tp.t,s:ph});
+  const nb=S.notes.slice(0,30).map(n=>({t:n.better,s:n.s||''}));
+  if(nb.length)L.push({id:'notebook',g:'y',name:'My corrections',tip:'Your own sentences, the way an American would say them. Saying them out loud helps the fix stick.',focus:'short everyday sentences like the learner’s own corrected sentences',s:nb});
+  for(const k of ['review','answer','fresh'])if(extra[k])L.push(extra[k]);
   return L}
 let setId=S.pos.set||warmFor(),idx=+S.pos.i||0;
 const curSet=()=>{const L=allSets();return L.find(x=>x.id===setId)||L.find(x=>x.id===warmFor())||L[0]};
@@ -59,8 +64,8 @@ const phName=p=>PH[p]?PH[p][0]:'';
 
 
 /* ---------- status, toast ---------- */
-let R=null,scoring=false,playing=null;
-function lamp(){const s=R&&!R.stopped?'Listening…':scoring?'Gemini is listening to you…':playing?'Playing…':'Ready';$('#status').textContent=s;$('#lamp').classList.toggle('lit',!!(R&&!R.stopped)||!!playing)}
+let R=null,scoring=false,playing=null,thinking=0;
+function lamp(){const s=R&&!R.stopped?'Listening…':scoring||thinking?'Gemini is listening to you…':playing?'Playing…':'Ready';$('#status').textContent=s;$('#lamp').classList.toggle('lit',!!(R&&!R.stopped)||!!playing)}
 let toastT;function toast(m){const el=$('#toast');el.textContent=m;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),4500)}
 function needSetup(){toast('First add your free Gemini key in Setup.');show('setup')}
 
@@ -104,12 +109,12 @@ function count(model,tok){const m=monthKey(),u=S.use[m]||(S.use[m]={req:0,tok:0}
   const k=Object.keys(S.use).sort();while(k.length>13)delete S.use[k.shift()];
   const d=ptDay();if(S.cnt.day!==d)S.cnt={day:d,n:0,by:{}};S.cnt.n++;S.cnt.by[model]=(S.cnt.by[model]||0)+1;save()}
 /* try the best model; on a daily limit move to the next one */
-async function generate(body){const tried=[];let lastErr=null;
+async function generate(body,ms){const tried=[];let lastErr=null;
   for(const m of order()){if(tried.length>=4)break;tried.push(m);
     let tc=thinkCfg(m),schema=true;
     for(let attempt=0;attempt<3;attempt++){
       const b=JSON.parse(JSON.stringify(body));b.generationConfig=b.generationConfig||{};if(tc)b.generationConfig.thinkingConfig=tc;if(!schema)delete b.generationConfig.responseSchema;
-      try{const j=await gfetch('models/'+encodeURIComponent(m)+':generateContent',b,90000);count(m,obj(j.usageMetadata).totalTokenCount);return{j,model:m}}
+      try{const j=await gfetch('models/'+encodeURIComponent(m)+':generateContent',b,ms||90000);count(m,obj(j.usageMetadata).totalTokenCount);return{j,model:m}}
       catch(e){lastErr=e;const txt=(e.msg||'')+' '+(e.raw||'');
         if(e.http===400&&tc&&/thinking/i.test(txt)){tc=null;continue}
         if(e.http===400&&schema&&/schema|propertyOrdering|response_schema|responseSchema/i.test(txt)){schema=false;continue}
@@ -260,7 +265,7 @@ async function scoreIt(me){scoring=true;setMic('scoring');const out=$('#result')
     const{o,model}=await assess(me.x,data);const A=gNorm(o);A.model=model;
     if(A.speech==='none'||!A.words.length)out.innerHTML='<p class="err">Gemini couldn’t hear clear speech. Speak a little louder, close to the phone, and try again.</p>';
     else if(A.speech==='different')out.innerHTML=`<p class="err">That sounded like a different sentence${A.heard?`: “${esc(A.heard)}”`:''}. Try the sentence on the card.</p><div class="row"><button class="btn red" data-act="mine">${SPK}My recording</button></div>`;
-    else{record(A,me.x.t);renderResult(A,me)}}
+    else{record(A,me.x.t);renderResult(A,me);afterTry(A,me.x)}}
   catch(e){out.innerHTML=`<p class="err">${esc(gErr(e))}</p>`;if(e&&e.http&&(e.http===400||e.http===403)&&/key/i.test(e.msg||''))renderNeed()}
   finally{scoring=false;setMic('idle')}}
 
@@ -407,8 +412,9 @@ function renderCard(){const st=curSet(),n=st.s.length;idx=clamp(idx,0,Math.max(0
   $('#mineBox').hidden=st.id!=='mine';if(st.id==='mine')renderMine();
   $('#pos').textContent=n?`Sentence ${idx+1} of ${n}`:'No sentences yet';
   $('#target').textContent=x?x.t:'Add a sentence above to start.';
-  const showS=!!(x&&x.s&&S.snd);$('#snd').innerHTML=showS?snd(x.s):'';$('#snd').hidden=!showS;$('#legend').hidden=!showS;
-  const h=$('#hideTxt').checked;$('#target').classList.toggle('hid',h&&!!x);$('#snd').classList.toggle('hid',h);
+  const sx=x?x.s||String(obj(MK[x.t]).s||''):'',showS=!!(sx&&S.snd);$('#snd').innerHTML=showS?snd(sx):'';$('#snd').hidden=!showS;$('#legend').hidden=!showS;
+  const said=x&&x.said?String(x.said):'';$('#said').hidden=!said;$('#said').textContent=said?`You said: “${said}” Now say it the way an American would. Tap the blurred line to peek.`:'';
+  const h=$('#hideTxt').checked||!!said;$('#target').classList.toggle('hid',h&&!!x);$('#snd').classList.toggle('hid',h);paintMk();
   $('#mic').disabled=!x||scoring;$('#play').disabled=$('#slow').disabled=!x;
   $('#result').innerHTML='';lastA=null}
 function renderMine(){$('#mineList').innerHTML=S.mine.map((t,i)=>`<li><span>${esc(t)}</span><button class="link" data-del="${i}">Delete</button></li>`).join('')}
@@ -427,6 +433,7 @@ function renderProgress(){const t=S.days[dayKey()]||{n:0,sum:0};let n7=0,s7=0;fo
   const H=hardList();$('#drillBtn').hidden=!H.length;
   $('#hard').innerHTML=H.length?H.map(([p,n])=>`<button class="chip" data-ph="${esc(p)}"><span class="ipa">/${esc(p)}/</span> <small>${PH[p]?'as in '+esc(PH[p][0].replace(/^[^ ]+ in /,''))+' · ':''}${n}×</small></button>`).join(''):'<p class="mute" style="font-size:15px">Practice a few sentences and the sounds you miss most will show up here.</p>';
   $('#hardTip').innerHTML='';
+  renderNotes();
   $('#recent').innerHTML=S.att.length?S.att.slice(0,15).map(a=>`<li><b style="font-weight:600">${esc(a.t)}</b><span>${a.s} · ${new Date(a.at).toLocaleDateString('en',{month:'short',day:'numeric'})}</span></li>`).join(''):'<li class="mute">No tries yet.</li>';
   const c=S.cnt.day===ptDay()?S.cnt:{n:0,by:{}},u=S.use[monthKey()]||{req:0},d=ptDay();
   const ex=Object.entries(S.ex).filter(([,v])=>v===d).map(([m])=>m);
@@ -557,9 +564,278 @@ async function ckPlay(at){const box=$('#cka'+at);if(!box)return;if(box.innerHTML
   try{const b=await IDB.get(at);if(!b)throw 0;stopPlay();box.innerHTML=`<audio controls preload="metadata" src="${URL.createObjectURL(b)}"></audio>`}
   catch(e){box.innerHTML='<p class="mute" style="font-size:14px">This recording isn’t on this phone anymore.</p>'}}
 
+/* ---------- Today, Talk and the notebook (from the Speaking Coach, with Gemini listening to your voice) ---------- */
+const BANK=arr(window.BANK),KN=obj(window.KN),HINT=obj(window.HINT),PHR=obj(window.PHR),OPEN=obj(window.OPEN),SCEN=arr(window.SCEN),LANGS=arr(window.LANGS);
+const TOP=[];BANK.forEach(([,L],c)=>L.forEach(x=>TOP.push({c,k:x[0],t:x.slice(2)})));
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+/* the same fixed calendar of all 128 topics as the Speaking Coach, so both apps show the same topic each day */
+const ORDER=(()=>{const R0=rng(4417),shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(R0()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const left=shuf(TOP.map((x,i)=>i)),used=BANK.map(()=>0),out=[];let p=null;
+  const fresh=i=>!p||(TOP[i].c!==p.c&&TOP[i].k!==p.k);
+  while(left.length){const lo=Math.min(...left.map(i=>used[TOP[i].c]));
+    let at=left.findIndex(i=>used[TOP[i].c]===lo&&fresh(i));if(at<0)at=left.findIndex(fresh);if(at<0)at=left.findIndex(i=>!p||TOP[i].c!==p.c);if(at<0)at=0;
+    const id=left.splice(at,1)[0];out.push(id);used[TOP[id].c]++;p=TOP[id]}
+  return out})();
+const topicFor=(d=new Date())=>{const N=ORDER.length;return ORDER[((dnum(d)-20429)%N+N)%N]};
+const LV={A2:'beginner (CEFR A2): use simple, common words and short sentences',B1:'intermediate (CEFR B1 to B2)',C1:'advanced (CEFR C1): natural, idiomatic English is fine'};
+const FMT='Write the sounds-like spelling the way a relaxed American actually says it: the stressed syllables of the important words in CAPITALS (only the stressed syllable, e.g. buh-NAN-uh), everything else lowercase; ‿ between words that run together; respell reductions and weak words (GON-na, WAN-na, kuh-nai for "can I", tuh for "to", fer for "for", uh for "of", \'n for "and"); write the flap T as D (WAH-der, LID-dl); put | between thought groups; end with ↗ if the voice goes up or ↘ if it goes down. Example: "Can I get a bottle of water?" → "kuh-nai GED‿uh BAH-dl‿uh WAH-der ↗".';
+const countWords=s=>(String(s).match(/[A-Za-z0-9'’]+/g)||[]).length;
+const rid=()=>Math.random().toString(36).slice(2,10);
+const lvl=()=>LV[S.lvl]||LV.B1,lang=()=>S.lang||'English';
+const l1txt=()=>{const l=String(S.l1||'').replace(/[^\p{L} ,()-]/gu,'').trim().slice(0,40);return l?` Their first language is ${l}.`:''};
+const DEL='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
+const lessonById=id=>LESSONS.find(l=>l.id===id);
+const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9' ]+/g,' ').replace(/\s+/g,' ').trim();
+/* ask Gemini for JSON; o.audio adds a recording */
+function readJSON(t){try{return JSON.parse(t)}catch(e){}const m=t.match(/[\[{][\s\S]*[\]}]/);if(m){try{return JSON.parse(m[0])}catch(e){}}throw{msg:'Gemini’s answer couldn’t be read. Try again.'}}
+async function gjson(prompt,schema,o={}){thinking++;lamp();
+  try{const parts=[{text:prompt}];if(o.audio)parts.push({inline_data:{mime_type:'audio/wav',data:o.audio}});
+    const body={contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',...(schema?{responseSchema:schema}:{}),...(o.gc||{})}};
+    const{j}=await generate(body,o.ms);return readJSON(answerText(j))}
+  finally{thinking--;lamp()}}
+const pcmOf=me=>{let n=0;for(const c of me.chunks)n+=c.length;const x=new Float32Array(n);n=0;for(const c of me.chunks){x.set(c,n);n+=c.length}return x};
+const wavOf=me=>{const x=trim(pcmOf(me),me.sr);return{data:b64(wav16(resample16(x,me.sr))),secs:x.length/me.sr}};
+
+/* saved fixes: each one comes back after 1, 3, 7, 14, 30 and 60 days; a miss brings it back tomorrow */
+const GAPS=[1,3,7,14,30,60];
+const todayN=()=>dnum(new Date());
+function addNote(said,better,why,sound){better=String(better||'').trim();if(!better)return;said=String(said||'').trim();
+  if(S.notes.some(n=>n.better===better&&n.said===said))return;
+  S.notes.unshift({id:rid(),said:said.slice(0,400),better:better.slice(0,400),why:String(why||'').slice(0,300),s:String(sound||'').slice(0,500),at:Date.now(),lv:0,due:todayN()+1});if(S.notes.length>200)S.notes.length=200}
+const dueNotes=()=>S.notes.filter(n=>(+n.due||0)<=todayN()&&n.seen!==todayN()).sort((a,b)=>(+a.due||0)-(+b.due||0)||(+a.lv||0)-(+b.lv||0));
+function reviewNote(id,ok){const n=S.notes.find(x=>x.id===id),t=todayN();if(!n||n.seen===t)return null;
+  n.lv=ok?Math.min((+n.lv||0)+1,GAPS.length):0;const g=ok?GAPS[n.lv-1]:0;n.due=t+(g||1);n.seen=t;
+  const d=dayRec();d.r=(+d.r||0)+1;save();return g}
+let extra={};
+function startSet(id){setId=id;idx=0;show('practice');renderSets();renderCard();const x=cur();if(x&&!x.said)speak(x.t,$('#play'))}
+function startReview(){const L=dueNotes().slice(0,5);if(!L.length){toast('Nothing to review right now.');return}
+  extra.review={id:'review',g:'y',name:'Say it again',tip:'Sentences you once said differently. Read what you said, then say it the way an American would, from memory. Tap the blurred line to peek. Clear ones (75 or more) come back in a few days; missed ones come back tomorrow.',focus:'short everyday sentences like the learner’s own corrected sentences',s:L.map(n=>({t:n.better,s:n.s||'',said:n.said||'',id:n.id}))};startSet('review')}
+function dayRec(){const k=dayKey();const d=S.daily[k]=Object.assign({i:topicFor(),done:0,w:0,p:0,r:0},obj(S.daily[k]));const dk=Object.keys(S.daily).sort();while(dk.length>400)delete S.daily[dk.shift()];return d}
+function markDone(){if(obj(S.daily[dayKey()]).done)return;const d=dayRec();d.i=topicFor();d.done=1;save();renderDay();toast("Today's topic: done. Nice work!")}
+/* after each scored try on the practice card: count today's steps and move saved fixes along */
+function afterTry(A,x){const st=curSet(),m=Math.round(main(A.sc));
+  const f=st.id===warmFor()?'w':st.id==='phr'&&shownId===topicFor()?'p':'';
+  if(f){const d=dayRec(),was=+d[f]||0;d[f]=was+1;save();if(was<3&&d[f]>=3)toast(f==='w'?'Warm-up done. Next: native phrases, on the Today tab.':'Phrases done. Now speak about the topic, on the Today tab.')}
+  if(st.id==='review'&&x&&x.id){const g=reviewNote(x.id,m>=75);if(g!==null)toast(g?`Clear! This one comes back in ${g} day${g>1?'s':''}.`:'Not clear yet. This one comes back tomorrow.')}}
+
+/* ---------- Today ---------- */
+let shownId=topicFor(),shownLabel='';
+function renderDay(){const tid=topicFor(),tp=TOP[shownId],isToday=shownId===tid;if(!tp)return;
+  $('#dMeta').textContent=[isToday?new Date().toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'}):shownLabel||'Extra topic',BANK[tp.c][0],KN[tp.k]].join(' · ');
+  $('#dTitle').textContent=tp.t;$('#dDone').hidden=!(isToday&&obj(S.daily[dayKey()]).done);$('#dBack').hidden=isToday;
+  $('#dHints').innerHTML=arr(HINT[tp.k]).map(x=>`<li>${esc(x)}</li>`).join('');
+  $('#dPhr').innerHTML=arr(PHR[tp.k]).map(x=>`<button class="chip" data-say="${esc(x.replace(/…/g,' ').replace(/\s+([,?.])/g,'$1').trim())}">${esc(x)}</button>`).join('');
+  const d=obj(S.daily[dayKey()]),w=+d.w||0,p=+d.p||0,wl=lessonById(warmFor()),ph=arr(S.phr['t'+shownId]);
+  $('#warmTxt').innerHTML=wl?`<b>${esc(wl.name)}</b> · <span class="snd">${snd(wl.ex)}</span><br>${w>=3?'Done. Nice!':w?`${w} of 3 sentences done.`:'Say 3 sentences out loud. About two minutes.'}`:'';
+  $('#warmBtn').textContent=w>=3?'Practice more':w?'Keep going':'Start the warm-up';
+  $('#phrTxt').textContent=!ph.length?'Five things an American would really say about this topic.':isToday?(p>=3?'Done. Nice!':`Say 3 of them out loud${p?` (${p} done so far)`:''}.`):'Say a few of them out loud.';
+  const due=dueNotes().length,rv=+d.r||0,hasN=S.notes.length>0,revDone=!due||rv>=5,off=hasN?1:0,left=Math.min(due,5-rv);
+  $('#st0').hidden=!hasN;
+  $('#revTxt').textContent=!due&&!rv?'Nothing to review today. Your newest fixes come back tomorrow.':revDone?`Done. Nice!${due?` ${due} more ${due===1?'is':'are'} waiting if you want extra practice.`:''}`:`${left===1?'1 saved fix is':left+' saved fixes are'} ready${rv?` (${rv} done today)`:''}. Say ${left===1?'it':'each one'} the way an American would.`;
+  $('#revBtn').hidden=!due;$('#revBtn').textContent=revDone?'Practice more':rv?'Keep going':'Start the review';
+  stepMark('#st0',1,revDone);stepMark('#st1',1+off,w>=3);stepMark('#st2',2+off,isToday&&p>=3);stepMark('#st3',3+off,isToday&&!!d.done);renderPhr();
+  const rows=[];for(let i=0;i<7;i++){const dd=new Date();dd.setDate(dd.getDate()-i);const id=topicFor(dd),done=obj(S.daily[dayKey(dd)]).done;
+    const lab=i===0?'Today':i===1?'Yesterday':dd.toLocaleDateString('en',{weekday:'long'});
+    rows.push(`<li style="padding:0;display:block"><button class="wk" data-topic="${id}" data-lab="${esc(i===0?'':'From '+lab)}"><b>${esc(TOP[id].t)}</b><span>${esc(lab)} · ${esc(BANK[TOP[id].c][0])}${done?' · <span class="ok">done</span>':''}</span></button></li>`)}
+  $('#week').innerHTML=rows.join('')}
+function stepMark(sel,n,on){const li=$(sel);li.classList.toggle('done',on);li.querySelector('.num').textContent=on?'✓':n}
+let phrBusy=false;
+function renderPhr(){const ph=arr(S.phr['t'+shownId]).map(obj).filter(x=>x.t),B=$('#phrBox');
+  if(phrBusy){B.innerHTML='<p class="note" style="margin-top:10px">Finding phrases…</p>';return}
+  if(!ph.length){B.innerHTML='<div class="row"><button class="btn" data-act="phr">Show phrases</button></div>';return}
+  B.innerHTML=`<ul class="plist">${ph.map(x=>`<li><p><b>${esc(x.t)}</b> <button class="spk sm" data-say="${esc(x.t)}" aria-label="Play this phrase">${SPK}</button></p>${x.s?`<p class="snd">${snd(x.s)}</p>`:''}${x.use?`<small>${esc(x.use)}</small>`:''}</li>`).join('')}</ul><div class="row"><button class="btn red" data-act="phrGo">Practice them out loud</button></div>`}
+const TS_SCHEMA={type:'ARRAY',items:{type:'OBJECT',properties:{t:STR,s:STR},required:['t','s'],propertyOrdering:['t','s']}};
+async function getPhr(){if(!hasKey()){needSetup();return}if(phrBusy)return;const id=shownId,tp=TOP[id];phrBusy=true;renderPhr();
+  try{const r=await gjson(`A learner of English (level: ${lvl()}) who wants to sound like an American is about to talk about this topic: "${tp.t}" (${KN[tp.k]}).
+Give 5 short phrases a relaxed American would really say when talking about this, that the learner can reuse: for example a natural way to start, an everyday expression or idiom that fits the topic, a way to give a reason or an example, and a natural way to wrap up. Each 3 to 12 words, everyday spoken American English (not formal, and no slang that would sound odd from a learner), numbers written as words.
+For each, "s": ${FMT}
+"use": when to use it, under 12 words, written in ${lang()}.`,{type:'ARRAY',items:{type:'OBJECT',properties:{t:STR,s:STR,use:STR},required:['t','s','use'],propertyOrdering:['t','s','use']}});
+    const L=arr(r).map(obj).map(x=>({t:String(x.t||'').trim(),s:String(x.s||'').trim(),use:String(x.use||'').trim()})).filter(x=>countWords(x.t)>=2).slice(0,6);
+    if(!L.length)throw{msg:'Gemini’s answer couldn’t be read. Try again.'};
+    S.phr['t'+id]=L;const k=Object.keys(S.phr);while(k.length>30)delete S.phr[k.shift()];save()}
+  catch(e){toast(gErr(e))}
+  finally{phrBusy=false;if(shownId===id)renderDay()}}
+const opener=id=>`Today's topic: ${TOP[id].t} ${OPEN[TOP[id].k]||''}`.trim();
+function showTopic(id,label){shownId=id;shownLabel=id===topicFor()?'':(label||'Extra topic');resetSolo();renderDay();window.scrollTo({top:0})}
+
+/* ---------- Talk: you answer out loud, Gemini hears you, replies and corrects ---------- */
+let T={sc:'daily',custom:'',di:null,turns:[]};
+try{const j=obj(JSON.parse(localStorage.getItem('al-talk')));if(Array.isArray(j.turns))T={sc:j.sc||'daily',custom:String(j.custom||''),di:Number.isInteger(j.di)?j.di:null,turns:j.turns.filter(t=>t&&t.text&&!t.pending)}}catch(e){}
+const saveTalk=()=>{try{localStorage.setItem('al-talk',JSON.stringify({...T,turns:T.turns.filter(t=>!t.pending)}))}catch(e){}};
+let tBusy=false,talkAudio=null,talkSeq=0;
+function scen(){const s=SCEN.find(x=>x.id===T.sc)||SCEN[0];
+  if(s.id==='daily'){const id=Number.isInteger(T.di)&&TOP[T.di]?T.di:topicFor(),tp=TOP[id];
+    return{...s,desc:tp.t,open:opener(id),role:tp.k==='x'?`the other person in this situation, acting it out with the learner (if nobody else would be there, a friendly listener who reacts): "${tp.t}"`:`a friendly conversation partner exploring this topic with the learner: "${tp.t}" (${KN[tp.k]}). Ask one open question at a time to help them say more, react naturally, sometimes share a short opinion of your own, and gradually go deeper`}}
+  return s.id==='custom'?{...s,role:T.custom||'a friendly conversation partner'}:s}
+function renderChips(){$('#scen').innerHTML=SCEN.map(s=>`<button class="chip${s.id===T.sc?' sel':''}" data-sc="${s.id}" aria-pressed="${s.id===T.sc}">${esc(s.name)}</button>`).join('');$('#customBox').hidden=T.sc!=='custom';$('#customIn').value=T.custom;$('#autoT').checked=!!S.auto}
+const pBubble=x=>`<div class="msg p"><p>${esc(x)}</p><button class="spk" data-say="${esc(x)}" aria-label="Play this line">${SPK}</button></div>`;
+const sndLine=(s,say)=>s?`<p class="snd">${snd(s)} <button class="spk sm" data-say="${esc(say)}" data-rate=".8" aria-label="Play slowly">${SPK}</button></p>`:'';
+const pronHTML=p=>p&&p.length?`<p class="mis">Sounds to fix: ${p.map(x=>`<b>${esc(x.word)}</b> (${esc(x.tip)})`).join('; ')}</p>`:'';
+function lBubble(t,last){const b=t.fb;let f='';
+  if(b&&b.err)f=`<div class="fb bad"><p>${esc(b.err)}</p>${talkAudio&&last?'<button class="link" data-act="retry">Try again</button>':''}</div>`;
+  else if(b&&b.ok)f=`<div class="fb ok"><p>Sounds natural.${b.sound?' Now give it the American rhythm:':''}</p>${sndLine(b.sound,t.text)}${pronHTML(b.pron)}</div>`;
+  else if(b)f=`<div class="fb"><p class="lbl">Say it like a native</p><p class="better">${esc(b.better)} <button class="spk sm" data-say="${esc(b.better)}" aria-label="Play the better version">${SPK}</button></p>${sndLine(b.sound,b.better)}${b.tips&&b.tips.length?`<ul>${b.tips.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${pronHTML(b.pron)}</div>`;
+  return`<div class="msg l"><p>${t.pending?'<i>Your recording…</i>':esc(t.text)}</p></div>${f}`}
+function renderLog(){const sc=scen(),L=$('#log');
+  if(!T.turns.length){L.innerHTML=tBusy?'<div class="msg p typing" aria-label="Thinking"><i></i><i></i><i></i></div>':`<div class="empty"><p class="lbl" style="margin:0">${esc(sc.name)}</p><h2>${esc(sc.desc)}</h2><p class="mute" style="font-size:15px">The coach speaks first. Tap the red button and answer out loud: Gemini hears you, replies, and shows how an American would say it.</p><button class="btn red" data-act="start">Start talking</button></div>`;return}
+  L.innerHTML=T.turns.map((t,i)=>t.r==='p'?pBubble(t.text):lBubble(t,i===T.turns.length-1)).join('')+(tBusy?'<div class="msg p typing" aria-label="Thinking"><i></i><i></i><i></i></div>':'')}
+const scrollEnd=()=>{if(curView==='talk')requestAnimationFrame(()=>window.scrollTo({top:document.body.scrollHeight}))};
+function speakLast(){if(!S.auto)return;const b=$$('#log .msg.p .spk').pop();if(b)speak(b.dataset.say,b)}
+function setTalkMic(st){const b=$('#talkMic');b.classList.toggle('on',st==='rec');b.disabled=st==='busy';$('#talkMeter').hidden=st!=='rec';
+  $('#talkTxt').textContent=st==='rec'?'Listening… it sends when you pause':st==='busy'?'Gemini is listening to you…':T.turns.length?'Tap and answer out loud':'Tap to start the conversation';
+  b.setAttribute('aria-label',st==='rec'?'Stop and send':'Answer out loud');lamp()}
+async function startTalk(){
+  if(!hasKey()){needSetup();return}
+  if(T.sc==='daily'&&!Number.isInteger(T.di))T.di=topicFor();
+  const sc=scen();
+  if(sc.id==='custom'&&!T.custom.trim()){$('#customIn').focus();toast('Describe the situation first.');return}
+  if(sc.open){T.turns=[{r:'p',text:sc.open}];saveTalk();renderLog();setTalkMic('idle');speakLast();return}
+  tBusy=true;renderLog();setTalkMic('busy');const my=++talkSeq;
+  try{const r=obj(await gjson(`You are starting a spoken English role-play with a learner (level: ${lvl()}). Your role: ${T.custom}. Write your opening line: 1 or 2 short spoken sentences that set the scene and end with a question.`,{type:'OBJECT',properties:{reply:STR},required:['reply']}));
+    if(my!==talkSeq)return;T.turns=[{r:'p',text:String(r.reply||'').trim()||'Okay, let’s begin. How would you like to start?'}];tBusy=false;saveTalk();renderLog();setTalkMic('idle');speakLast()}
+  catch(e){if(my!==talkSeq)return;tBusy=false;renderLog();setTalkMic('idle');toast(gErr(e))}}
+async function talkMic(){
+  if(R&&!R.stopped){if(R.o&&R.o.talk)stopRec('tap');return}
+  if(tBusy)return;if(!hasKey()){needSetup();return}
+  if(!T.turns.length){await startTalk();return}
+  const last=T.turns[T.turns.length-1];if(last&&last.r==='l'&&last.fb&&last.fb.err){T.turns.pop();saveTalk();renderLog()}
+  if(await startRec({x:null,talk:true,quiet:2200,max:90000,wait:12000,meter:'#talkMeter',done:talkDone}))setTalkMic('rec')}
+function talkDone(me,why){setTalkMic('idle');if(why==='hidden')return;
+  if(!me.speech){toast('I didn’t hear you. Tap the red button and speak close to the phone.');return}
+  talkAudio=wavOf(me).data;T.turns.push({r:'l',text:'',pending:true});tBusy=true;renderLog();scrollEnd();turn()}
+const CHAT_SCHEMA={type:'OBJECT',properties:{speech:{type:'STRING',enum:['ok','none']},heard:STR,reply:STR,ok:BOOL,better:STR,sound:STR,tips:{type:'ARRAY',items:STR},
+  pron:{type:'ARRAY',items:{type:'OBJECT',properties:{word:STR,tip:STR},required:['word','tip'],propertyOrdering:['word','tip']}}},
+  required:['speech','heard','reply','ok','better','sound','tips','pron'],propertyOrdering:['speech','heard','reply','ok','better','sound','tips','pron']};
+function talkPrompt(){const sc=scen();const hist=T.turns.filter(t=>!t.pending&&t.text).slice(-20).map(t=>(t.r==='p'?'Partner: ':'Learner: ')+t.text).join('\n');
+return`You are a relaxed, friendly American having a spoken conversation with an English learner who wants to sound like a native speaker with an American accent. Learner level: ${lvl()}.${l1txt()}
+Your role: ${sc.role}. Stay in this role and keep the conversation going naturally.
+
+Conversation so far:
+${hist}
+
+The recording is the learner's next reply, spoken out loud. Answer in JSON:
+"speech": "none" if there is no clear speech in the recording, otherwise "ok".
+"heard": exactly what the learner said, word by word.
+"reply": your next line: 1 to 3 short, spoken-style sentences (under 45 words) suited to their level, the way Americans really talk (contractions, everyday expressions), usually ending with a question that invites a longer answer. Never teach or correct inside "reply".
+"ok": true only when what they said is correct AND already sounds like something an American would naturally say. Then "better" is "", "tips" is [] and "sound" is the sounds-like spelling of their own words.
+Otherwise "better" is what they said, the way an American would naturally say it, same meaning: fix the grammar and swap textbook or unnatural wording for everyday American phrasing, at their level. "tips": at most 2 notes on the most useful changes, each under 20 words, written in ${lang()}.
+"sound": ${FMT}
+"pron": at most 2 words you clearly heard mispronounced (a wrong or dropped sound, or wrong stress), each with a practical tip under 14 words in simple English. Natural American connected speech (flap t, linking, weak forms, gonna) is correct. Never invent mistakes; [] if none.`}
+async function turn(){const last=T.turns[T.turns.length-1];if(!last||last.r!=='l'||!talkAudio){tBusy=false;renderLog();return}
+  const my=++talkSeq;setTalkMic('busy');
+  try{const r=obj(await gjson(talkPrompt(),CHAT_SCHEMA,{audio:talkAudio}));if(my!==talkSeq)return;
+    const heard=String(r.heard||'').trim();
+    if(r.speech==='none'||countWords(heard)<1){T.turns.pop();tBusy=false;renderLog();setTalkMic('idle');toast('Gemini couldn’t hear clear speech. Speak a little louder, close to the phone.');return}
+    const reply=String(r.reply||'').trim(),better=String(r.better||'').trim();
+    const ok=!!r.ok||!better||norm(better)===norm(heard);
+    const pron=arr(r.pron).map(obj).filter(x=>x.word).slice(0,2).map(x=>({word:String(x.word),tip:String(x.tip||'')}));
+    last.text=heard;delete last.pending;
+    last.fb={ok,better:ok?'':better,sound:String(r.sound||'').trim().slice(0,500),tips:ok?[]:arr(r.tips).map(String).slice(0,3),pron};
+    if(!ok){addNote(heard,better,last.fb.tips.join(' '),last.fb.sound);save()}
+    if(reply)T.turns.push({r:'p',text:reply});
+    talkAudio=null;tBusy=false;saveTalk();renderLog();setTalkMic('idle');scrollEnd();
+    if(T.sc==='daily'&&T.di===topicFor()&&T.turns.filter(t=>t.r==='l'&&!t.pending).length>=3)markDone();
+    if(reply)speakLast()}
+  catch(e){if(my!==talkSeq)return;tBusy=false;last.text=last.text||'(your recording)';delete last.pending;last.fb={err:gErr(e)};renderLog();setTalkMic('idle')}}
+function retryTurn(){const last=T.turns[T.turns.length-1];if(!last||last.r!=='l'||tBusy||!talkAudio)return;last.pending=true;last.text='';delete last.fb;tBusy=true;renderLog();turn()}
+function restartTalk(){talkSeq++;if(R&&!R.stopped&&R.o&&R.o.talk)stopRec('hidden');tBusy=false;talkAudio=null;T.turns=[];if(T.sc==='daily')T.di=topicFor();saveTalk();renderLog();setTalkMic('idle')}
+
+/* ---------- Today: speak on my own ---------- */
+let soloDur=120,soloTick=null,soloT0=0,fbBusy=false,lastModel='',lastLines=[];
+const fmtT=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+pad(s%60)};
+function renderClock(){const el=soloT0?(Date.now()-soloT0)/1000:0,left=soloDur-el;$('#soloClock').textContent=left>=0?fmtT(left):'+'+fmtT(-left);$('#soloClock').classList.toggle('over',left<0);
+  $$('#durSeg button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.dur===soloDur)));
+  /* time is up: stop at the next short pause */
+  if(left<0&&R&&!R.stopped&&R.o&&R.o.solo)R.quietMs=1800}
+function setSoloMic(st){const b=$('#soloMic');b.classList.toggle('on',st==='rec');b.disabled=st==='busy';$('#soloMeter').hidden=st!=='rec';
+  $('#soloTxt').textContent=st==='rec'?'Recording… keep talking. Tap to finish. When the time is up, it stops at your next pause.':st==='busy'?'Gemini is listening to your answer… this can take up to a minute.':'Tap and start talking. Keep going until the time is up, and don’t stop to fix mistakes.';
+  b.setAttribute('aria-label',st==='rec'?'Finish and get feedback':'Record your answer');lamp()}
+function resetSolo(){if(R&&!R.stopped&&R.o&&R.o.solo)stopRec('hidden');clearInterval(soloTick);soloT0=0;$('#report').innerHTML='';renderClock();if(!fbBusy)setSoloMic('idle')}
+async function soloMic(){
+  if(R&&!R.stopped){if(R.o&&R.o.solo)stopRec('tap');return}
+  if(fbBusy)return;if(!hasKey()){needSetup();return}
+  $('#report').innerHTML='';
+  if(await startRec({x:null,solo:true,quiet:7000,max:(soloDur+90)*1000,wait:15000,meter:'#soloMeter',done:soloDone})){soloT0=Date.now();clearInterval(soloTick);soloTick=setInterval(renderClock,250);renderClock();setSoloMic('rec')}}
+const SOLO_SCHEMA={type:'OBJECT',properties:{speech:{type:'STRING',enum:['ok','none']},heard:STR,level:STR,
+  scores:{type:'OBJECT',properties:{pronunciation:INT,fluency:INT,natural:INT,grammar:INT},required:['pronunciation','fluency','natural','grammar'],propertyOrdering:['pronunciation','fluency','natural','grammar']},
+  summary:STR,fixes:{type:'ARRAY',items:{type:'OBJECT',properties:{said:STR,better:STR,why:STR},required:['said','better','why'],propertyOrdering:['said','better','why']}},
+  upgrades:{type:'ARRAY',items:{type:'OBJECT',properties:{plain:STR,better:STR},required:['plain','better'],propertyOrdering:['plain','better']}},
+  pron:{type:'ARRAY',items:{type:'OBJECT',properties:{word:STR,tip:STR},required:['word','tip'],propertyOrdering:['word','tip']}},
+  model:STR,lines:TS_SCHEMA},
+  required:['speech','heard','level','scores','summary','fixes','upgrades','pron','model','lines'],propertyOrdering:['speech','heard','level','scores','summary','fixes','upgrades','pron','model','lines']};
+async function soloDone(me,why){clearInterval(soloTick);soloT0=0;renderClock();
+  if(why==='hidden'){setSoloMic('idle');return}
+  if(!me.speech){setSoloMic('idle');$('#report').innerHTML='<p class="err">I didn’t hear you. Tap the red button and speak close to the phone.</p>';return}
+  const{data,secs}=wavOf(me);if(secs<8){setSoloMic('idle');$('#report').innerHTML='<p class="err">That was very short. Try to talk for at least half a minute.</p>';return}
+  const topic=TOP[shownId],wasToday=shownId===topicFor();fbBusy=true;setSoloMic('busy');
+  $('#report').innerHTML='<div class="rep"><p class="mute">Gemini is listening to your answer… this can take up to a minute.</p></div>';
+  try{const r=obj(await gjson(`You are an expert American English speaking and accent coach. A learner (level: ${lvl()}) who wants to sound like a native speaker with an American accent spoke for ${Math.round(secs)} seconds on this topic: "${topic.t}" (task type: ${KN[topic.k]}).${l1txt()}
+The recording is their answer. Listen to all of it and give honest, specific, encouraging feedback, in JSON:
+"speech": "none" if there is no clear speech, otherwise "ok". "heard": what they said, word by word.
+"level": estimated CEFR level, e.g. B1. "scores" from 0 to 10: "pronunciation" = how clear and American their sounds, stress and melody are; "fluency" = flow and pace, few broken pauses; "natural" = how much it sounds like everyday American English (contractions, natural phrases, word choice) rather than textbook English; "grammar" = accuracy.
+"summary": 2 sentences: what went well, and the one thing to work on next.
+"fixes": up to 6, most important first: the exact phrase they said, the corrected phrase, and a short reason. "upgrades": up to 5 textbook or unnatural phrases they used, with what an American would more likely say. "pron": up to 4 words you clearly heard mispronounced, each with a practical tip under 14 words in simple English; natural connected speech is correct, never invent mistakes.
+"model": 120 to 180 words, keeping their ideas, one level above theirs, the way a relaxed American would say it out loud. "lines": the 3 most useful sentences from "model", copied exactly, each with "s": ${FMT}
+Write "summary" and each "why" in ${lang()}.`,SOLO_SCHEMA,{audio:data,ms:180000}));
+    if(r.speech==='none'||countWords(r.heard)<3){$('#report').innerHTML='<p class="err">Gemini couldn’t hear clear speech. Speak a little louder, close to the phone, and try again.</p>';return}
+    const wpm=Math.round(countWords(r.heard)/(secs/60));renderReport(r,wpm);
+    arr(r.fixes).map(obj).filter(f=>f.better).slice(0,8).forEach(f=>addNote(f.said,f.better,f.why));
+    const sc=obj(r.scores),v=['pronunciation','fluency','natural','grammar'].map(k=>clamp(+sc[k]||0,0,10));
+    S.hist.unshift({at:Date.now(),topic:topic.t.slice(0,140),level:String(r.level||'').slice(0,6),avg:Math.round(v.reduce((a,b)=>a+b,0)/4*10)/10,wpm});
+    if(S.hist.length>60)S.hist.length=60;save();if(wasToday)markDone()}
+  catch(e){$('#report').innerHTML=`<p class="err">${esc(gErr(e))}</p>`}
+  finally{fbBusy=false;setSoloMic('idle')}}
+function renderReport(r,wpm){
+  const K=[['Pronunciation','pronunciation'],['Fluency','fluency'],['Natural','natural'],['Grammar','grammar']],sc=obj(r.scores);
+  const fixes=arr(r.fixes).map(obj).filter(f=>f.better).slice(0,8),ups=arr(r.upgrades).map(obj).filter(u=>u.better).slice(0,6),pron=arr(r.pron).map(obj).filter(x=>x.word).slice(0,4);
+  lastModel=String(r.model||'').trim();lastLines=arr(r.lines).map(n1).filter(x=>x.t).slice(0,4);
+  $('#report').innerHTML=`<div class="rep">
+  <div class="rephead"><div class="lev"><p class="lbl">Level</p><b>${esc(String(r.level||'?').slice(0,6))}</b></div><p>${esc(r.summary||'')}</p></div>
+  <div class="scores">${K.map(([l,k])=>{const v=clamp(Math.round(+sc[k]||0),0,10);return`<div class="bar"><span>${l}</span><div class="track"><i style="width:${v*10}%"></i></div><b>${v}</b></div>`}).join('')}</div>
+  ${wpm?`<p class="mute" style="font-size:15px;margin-top:10px">Your pace: about ${wpm} words per minute. Relaxed American conversation is often around 130 to 160.</p>`:''}
+  ${pron.length?`<h3>Sounds to fix</h3><ul class="tips">${pron.map(x=>`<li><b>${esc(x.word)}</b> <button class="spk sm" data-say="${esc(x.word)}" data-rate=".75" aria-label="Play slowly">${SPK}</button><br>${esc(x.tip)}</li>`).join('')}</ul>`:''}
+  ${fixes.length?`<h3>Fix these</h3><ul class="fixes">${fixes.map(f=>`<li><s>${esc(f.said)}</s><span class="better">${esc(f.better)} <button class="spk sm" data-say="${esc(f.better)}" aria-label="Play">${SPK}</button></span>${f.why?`<small>${esc(f.why)}</small>`:''}</li>`).join('')}</ul>`:''}
+  ${ups.length?`<h3>Say it like an American</h3><ul class="ups">${ups.map(u=>`<li>${esc(u.plain)} → <b>${esc(u.better)}</b></li>`).join('')}</ul>`:''}
+  ${lastModel?`<h3>How an American might say it</h3><p class="model">${esc(lastModel)}</p><div class="row"><button class="btn red" data-say="${esc(lastModel)}">${SPK}Listen</button><button class="btn" data-act="shadowModel">Practice it out loud</button></div>`:''}
+  ${lastLines.length?`<h3>Say these like a native</h3><ul class="fixes">${lastLines.map(x=>`<li><span class="better">${esc(x.t)} <button class="spk sm" data-say="${esc(x.t)}" aria-label="Play">${SPK}</button></span>${x.s?`<p class="snd">${snd(x.s)}</p>`:''}</li>`).join('')}</ul>`:''}
+  <p class="mute" style="font-size:14px;margin-top:14px">Corrections are saved to your notebook in Progress.</p></div>`;
+  requestAnimationFrame(()=>$('#report').scrollIntoView({behavior:'smooth',block:'start'}))}
+/* the American version of the answer, sentence by sentence */
+function shadowModel(){const key=t=>norm(t),mp=new Map(lastLines.filter(x=>x.s).map(x=>[key(x.t),x.s]));
+  const L=(lastModel.match(/[^.!?]+[.!?]*/g)||[]).map(x=>x.trim()).filter(x=>countWords(x)>=3).map(t=>({t,s:mp.get(key(t))||''}));
+  const have=new Set(L.map(x=>key(x.t))),add=lastLines.filter(x=>!have.has(key(x.t))),all=[...add,...L];if(!all.length)return;
+  extra.answer={id:'answer',g:'y',name:'My answer',tip:'Your answer, the way an American might say it. Copy the rhythm, then check how close you sound.',focus:'sentences like a short spoken answer on everyday topics',s:all};startSet('answer')}
+
+/* ---------- practice card extras: new sentences, and what happens in a sentence ---------- */
+let MK={};try{MK=obj(JSON.parse(localStorage.getItem('al-mk')))}catch(e){}
+const saveMk=()=>{const k=Object.keys(MK);while(k.length>200)delete MK[k.shift()];try{localStorage.setItem('al-mk',JSON.stringify(MK))}catch(e){}};
+function paintMk(){const x=cur(),m=x?obj(MK[x.t]):{},notes=arr(m.notes),b=$('#mkBtn');
+  b.hidden=!x||!!notes.length||!hasKey();b.disabled=false;b.textContent=x&&x.s?'Explain what happens in this sentence':'Show how an American says it';
+  $('#mkOut').innerHTML=notes.length?`<ul class="tips">${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
+async function mk(){const x=cur();if(!x)return;const b=$('#mkBtn');b.disabled=true;$('#mkOut').innerHTML='<p class="mute" style="margin-top:8px">Thinking…</p>';
+  try{const r=obj(await gjson(`A learner wants to say this sentence like a relaxed native speaker with an American accent:
+"${x.t}"
+${x.s?`Its sounds-like spelling is: "${x.s}" (CAPITALS = stressed, ‿ = linked, | = short pause, ↗ ↘ = pitch goes up or down). Copy it into "s".`:`For "s": ${FMT}`}
+"notes": 2 to 4 short notes on what happens when an American says it: which words are stressed, what links together, flap or quiet T, reduced words, where the voice goes up or down. Each under 22 words, written in ${lang()}.`,{type:'OBJECT',properties:{s:STR,notes:{type:'ARRAY',items:STR}},required:['s','notes'],propertyOrdering:['s','notes']}));
+    const notes=arr(r.notes).map(String).filter(Boolean).slice(0,4);if(!notes.length)throw{msg:'Gemini’s answer couldn’t be read. Try again.'};
+    MK[x.t]={s:x.s||String(r.s||'').trim(),notes};saveMk();if(cur()&&cur().t===x.t)renderCard()}
+  catch(e){if(cur()&&cur().t===x.t){$('#mkOut').innerHTML=`<p class="err">${esc(gErr(e))}</p>`;b.disabled=false}}}
+async function gen(btn){if(!hasKey()){needSetup();return}const s=curSet();btn.disabled=true;btn.textContent='Writing…';
+  try{const r=await gjson(`Write 8 different natural sentences for a learner to listen to and say out loud with an American accent (shadowing practice). Level: ${lvl()}.${l1txt()} Focus: ${s.focus||s.name}. 4 to 14 words each, everyday spoken American English, numbers written as words, no hard-to-spell names.
+For each "s": ${FMT}`,TS_SCHEMA);
+    const L=arr(r).map(n1).map(x=>({t:x.t.trim(),s:x.s.trim()})).filter(x=>countWords(x.t)>=3).slice(0,10);if(!L.length)throw{msg:'Gemini’s answer couldn’t be read. Try again.'};
+    extra.fresh={id:'fresh',g:'y',name:'New: '+s.name.replace(/^New: /,''),tip:s.tip,focus:s.focus||s.name,s:L};setId='fresh';idx=0;renderSets();renderCard()}
+  catch(e){toast(gErr(e))}
+  finally{btn.disabled=false;btn.textContent='New sentences'}}
+function renderNotes(){
+  $('#notes').innerHTML=S.notes.length?`<ul class="fixes">${S.notes.slice(0,60).map(n=>`<li>${n.said?`<s>${esc(n.said)}</s>`:''}<span class="better">${esc(n.better)}</span>${n.s?`<p class="snd">${snd(n.s)}</p>`:''}${n.why?`<small>${esc(n.why)}</small>`:''}<div class="nact"><button class="spk sm" style="margin:0" data-say="${esc(n.better)}" aria-label="Play">${SPK}</button><button class="icon" data-ndel="${esc(n.id)}" aria-label="Delete this correction">${DEL}</button></div></li>`).join('')}</ul>`
+    :'<p class="mute" style="font-size:15px">Nothing yet. Talk with the coach or speak on your own, and your corrections will collect here.</p>';
+  $('#noteMore').textContent=S.notes.length>60?`Showing the newest 60 of ${S.notes.length}.`:'';
+  $('#shist').innerHTML=S.hist.length?S.hist.slice(0,15).map(h=>`<li><b style="font-weight:600">${esc(h.topic)}</b><span>${esc(h.level||'')}${h.avg?` · ${esc(h.avg)}/10`:''} · ${new Date(h.at).toLocaleDateString('en',{month:'short',day:'numeric'})}</span></li>`).join(''):'<li class="mute">When you speak on your own about a topic, your scores are listed here.</li>'}
+
 /* ---------- setup ---------- */
 const rateTxt=r=>(+r).toFixed(2).replace(/0$/,'')+'×';
-function fillSetup(){$('#keyIn').value=KEY.key;$('#l1In').value=S.l1||'';$('#rateIn').value=S.rate;$('#rateOut').textContent=rateTxt(S.rate);$('#sndIn').checked=!!S.snd;
+function fillSetup(){$('#lvlIn').value=S.lvl;$('#langIn').value=S.lang;$('#autoIn').checked=!!S.auto;$('#keyIn').value=KEY.key;$('#l1In').value=S.l1||'';$('#rateIn').value=S.rate;$('#rateOut').textContent=rateTxt(S.rate);$('#sndIn').checked=!!S.snd;
   $('#keyMsg').textContent=hasKey()?'Connected. Your key is saved on this phone.':'';fillModels();fillVoices()}
 function fillModels(){const L=MODELS.length?MODELS:[];$('#modelIn').innerHTML='<option value="auto">Automatic (recommended)</option>'+L.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('');
   $('#modelIn').value=L.includes(S.model)?S.model:'auto'}
@@ -573,25 +849,33 @@ async function saveKey(){const key=$('#keyIn').value.trim().replace(/\s+/g,''),m
     try{localStorage.setItem('al-key',JSON.stringify(KEY))}catch(e){}
     msg.textContent='Connected. Your key is saved on this phone.';fillModels();renderNeed()}
   catch(e){KEY=old;msg.textContent=gErr(e);renderNeed()}}
-const renderNeed=()=>{$('#needKey').hidden=hasKey();
+const renderNeed=()=>{$$('.needKey').forEach(e=>e.hidden=hasKey());
   const show=hasKey()&&(!!S.chk||ckDue());$('#ckNote').hidden=!show;
   if(show)$('#ckNoteTxt').innerHTML=S.chk?'<b>Check-up:</b> you started one. Finish it when you have three minutes.':!lastCk()?'<b>Check-up:</b> take your first one to set your starting point. About 5 minutes.':'<b>Check-up time!</b> It’s been two weeks. See how much you’ve improved.'};
 
 /* ---------- routing ---------- */
-const VIEWS=['practice','check','progress','setup'];let curView='';
-const vname=v=>VIEWS.includes(v)?v:'practice';
+const VIEWS=['today','talk','practice','check','progress','setup'];let curView='';
+const vname=v=>VIEWS.includes(v)?v:'today';
 function go(v){v=vname(v);if(R&&!R.stopped)stopRec('hidden');curView=v;stopPlay();$$('.view').forEach(s=>s.hidden=s.id!=='v-'+v);$$('.tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===v)));
-  if(v==='progress')renderProgress();if(v==='check')renderCheck();if(v==='setup')fillSetup();if(v==='practice'){renderSets();renderNeed()}window.scrollTo({top:0})}
+  if(v==='progress')renderProgress();if(v==='check')renderCheck();if(v==='setup')fillSetup();if(v==='practice'){renderSets();renderCard();renderNeed()}if(v==='today'){renderDay();renderNeed()}
+  if(v==='talk'){renderChips();renderLog();setTalkMic(tBusy?'busy':'idle');renderNeed();if(T.turns.length>2){scrollEnd();return}}window.scrollTo({top:0})}
 function show(v){go(v);if(location.hash!=='#'+curView)location.hash=curView}
 window.addEventListener('hashchange',()=>{if(vname(location.hash.slice(1))!==curView)go(location.hash.slice(1))});
 
 /* ---------- events ---------- */
 $('#meter').innerHTML='<i></i>'.repeat(7);
+['#talkMeter','#soloMeter'].forEach(m=>$(m).innerHTML='<i></i>'.repeat(7));
 const ACT={mic:micClick,mic2:()=>{micClick()},play:()=>{const x=cur();if(x)speak(x.t,$('#play'))},slow:()=>{const x=cur();if(x)speak(x.t,$('#slow'),.75)},
   play2:()=>{const x=cur();if(x)speak(x.t,document.querySelector('[data-act="play2"]'))},mine:()=>playMine(document.querySelector('[data-act="mine"]')),
   prev:()=>step(-1),next:()=>step(1),goSetup:()=>show('setup'),saveKey,drill:()=>makeDrill($('#drillBtn')),
   goCheck:()=>show('check'),ckMic,ckStart:()=>{if(!hasKey()){needSetup();return}S.chk={at:Date.now(),i:0,res:[]};ckMsg=null;ckLast=null;save();renderCheck();window.scrollTo({top:0})},
-  ckLater:()=>{if(R&&!R.stopped)stopRec('hidden');toast('Saved. Come back to finish it any time.');show('practice')},ckClose:()=>{ckLast=null;renderCheck();window.scrollTo({top:0})},
+  ckLater:()=>{if(R&&!R.stopped)stopRec('hidden');toast('Saved. Come back to finish it any time.');show('today')},ckClose:()=>{ckLast=null;renderCheck();window.scrollTo({top:0})},
+  start:startTalk,talkMic,retry:retryTurn,restart:restartTalk,soloMic,shadowModel,phr:getPhr,phrGo:()=>startSet('phr'),review:startReview,warm:()=>startSet(warmFor()),mk,
+  dTalk:()=>{if(!hasKey()){needSetup();return}restartTalk();T.sc='daily';T.di=shownId;T.turns=[{r:'p',text:opener(shownId)}];saveTalk();show('talk');speakLast()},
+  dSolo:()=>{const p=$('#solo');p.hidden=false;p.scrollIntoView({behavior:'smooth',block:'start'})},
+  dOther:()=>{let id;do{id=Math.floor(Math.random()*TOP.length)}while(id===shownId||id===topicFor());showTopic(id,'Extra topic')},
+  dBack:()=>showTopic(topicFor()),
+  nbPractice:()=>{if(!S.notes.length){toast('No corrections saved yet.');return}startSet('notebook')},
   showKey:()=>{const k=$('#keyIn'),on=k.type==='password';k.type=on?'text':'password';$('#showKeyBtn').textContent=on?'Hide key':'Show key'},
   tryVoice:()=>speak('Hi! Can I get a bottle of water? I’m gonna practice my American accent today.',null),
   addMine:()=>{const v=$('#mineIn').value.trim().replace(/\s+/g,' ');if(!v)return;if(v.length>200){toast('Keep it under 200 characters.');return}
@@ -603,23 +887,34 @@ document.addEventListener('click',e=>{if(AC&&AC.state!=='running')AC.resume().ca
   if(t.dataset.wi!==undefined){wordDetail(+t.dataset.wi);return}
   if(t.dataset.ph){phTip(t.dataset.ph);return}
   if(t.dataset.ckplay){ckPlay(+t.dataset.ckplay);return}
+  if(t.dataset.topic){showTopic(+t.dataset.topic,t.dataset.lab);return}
+  if(t.dataset.sc){if(t.dataset.sc!==T.sc){restartTalk();T.sc=t.dataset.sc;if(T.sc==='daily')T.di=topicFor();saveTalk();renderChips();renderLog();if(T.sc==='custom')$('#customIn').focus()}return}
+  if(t.dataset.dur){if(!(R&&!R.stopped&&R.o&&R.o.solo)){soloDur=+t.dataset.dur;renderClock()}return}
+  if(t.dataset.ndel){S.notes=S.notes.filter(n=>n.id!==t.dataset.ndel);save();renderProgress();return}
   if(t.dataset.go){setId=t.dataset.go;idx=0;show('practice');renderCard();return}
   if(t.dataset.del!==undefined){S.mine.splice(+t.dataset.del,1);save();idx=Math.min(idx,Math.max(0,S.mine.length-1));renderSets();renderCard();return}
-  const a=t.dataset.act;if(ACT[a])ACT[a]()});
+  const a=t.dataset.act;if(a==='gen'){gen(t);return}if(ACT[a])ACT[a]()});
 $('#lesson').addEventListener('change',e=>{setId=e.target.value;idx=0;stopPlay();renderSets();renderCard()});
 $('#hideTxt').addEventListener('change',()=>renderCard());
 for(const id of ['#target','#snd'])$(id).addEventListener('click',()=>{$('#target').classList.remove('hid');$('#snd').classList.remove('hid')});
 $('#mineIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ACT.addMine()}});
 $('#voiceIn').addEventListener('change',e=>{S.voice=e.target.value;save();speak('Hi! This is how I sound.',null)});
 $('#modelIn').addEventListener('change',e=>{S.model=e.target.value;save()});
+$('#langIn').innerHTML=LANGS.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');
+$('#lvlIn').addEventListener('change',e=>{S.lvl=e.target.value;save()});
+$('#langIn').addEventListener('change',e=>{S.lang=e.target.value;save()});
+for(const id of ['#autoIn','#autoT'])$(id).addEventListener('change',e=>{S.auto=e.target.checked;save();$('#autoIn').checked=$('#autoT').checked=S.auto;if(!S.auto)stopPlay()});
+$('#customIn').addEventListener('change',e=>{T.custom=e.target.value.trim().slice(0,300);T.turns=[];saveTalk();renderLog()});
 $('#l1In').addEventListener('change',e=>{S.l1=e.target.value.trim().slice(0,40);save()});
 $('#rateIn').addEventListener('input',e=>{S.rate=+e.target.value;$('#rateOut').textContent=rateTxt(S.rate)});
 $('#rateIn').addEventListener('change',()=>{save();speak('This is my speaking speed.',null)});
 $('#sndIn').addEventListener('change',e=>{S.snd=e.target.checked;save();renderCard()});
 let eraseArm=0;
 $('#erase').addEventListener('click',()=>{const b=$('#erase');if(Date.now()-eraseArm>4000){eraseArm=Date.now();b.textContent='Tap again to erase everything, including your key';setTimeout(()=>{b.textContent='Erase all my data'},4000);return}
-  try{['al-state','al-key','al-models','al-voices'].forEach(k=>localStorage.removeItem(k))}catch(e){}S=DEF();KEY={key:''};MODELS=[];ckLast=null;ckMsg=null;IDB.clear().catch(()=>{});b.textContent='Erase all my data';fillSetup();renderHead();renderNeed();toast('All your data and your key were erased.')});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(R&&!R.stopped)stopRec('hidden');stopPlay()}});
+  try{['al-state','al-key','al-models','al-voices','al-talk','al-mk'].forEach(k=>localStorage.removeItem(k))}catch(e){}S=DEF();T={sc:'daily',custom:'',di:null,turns:[]};talkAudio=null;extra={};MK={};lastModel='';lastLines=[];KEY={key:''};MODELS=[];ckLast=null;ckMsg=null;IDB.clear().catch(()=>{});b.textContent='Erase all my data';fillSetup();renderHead();renderNeed();renderDay();renderChips();renderLog();toast('All your data and your key were erased.')});
+let lastDay=dayKey();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(R&&!R.stopped)stopRec('hidden');stopPlay();return}
+  if(dayKey()!==lastDay){lastDay=dayKey();if(!shownLabel)shownId=topicFor();renderHead();renderDay()}});
 if(SS){loadVoices();try{SS.addEventListener('voiceschanged',loadVoices)}catch(e){SS.onvoiceschanged=loadVoices}}
 
 /* ---------- start ---------- */
