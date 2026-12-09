@@ -14,9 +14,9 @@ const ptDay=()=>{try{return new Date().toLocaleDateString('en-CA',{timeZone:'Ame
 const SPK='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 
 /* ---------- saved data (this phone only) ---------- */
-const DEF=()=>({voice:'',gv:'Kore',rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:'',checks:[],chk:null,lvl:'B1',lang:'English',auto:true,daily:{},notes:[],hist:[],phr:{}});
+const DEF=()=>({voice:'',gv:'Puck',gvPick:false,rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:'',checks:[],chk:null,lvl:'B1',lang:'English',auto:true,daily:{},notes:[],hist:[],phr:{}});
 let S=DEF();
-try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||''),checks:arr(j.checks).filter(r=>r&&r.at).map(r=>({snds:{},tips:[],probs:[],...r})),chk:j.chk&&typeof j.chk==='object'&&Array.isArray(j.chk.res)?j.chk:null,daily:obj(j.daily),notes:arr(j.notes).filter(n=>n&&n.better),hist:arr(j.hist),phr:obj(j.phr),gv:String(j.gv||'Kore')}}catch(e){}
+try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||''),checks:arr(j.checks).filter(r=>r&&r.at).map(r=>({snds:{},tips:[],probs:[],...r})),chk:j.chk&&typeof j.chk==='object'&&Array.isArray(j.chk.res)?j.chk:null,daily:obj(j.daily),notes:arr(j.notes).filter(n=>n&&n.better),hist:arr(j.hist),phr:obj(j.phr),gv:String(j.gv||'Puck')};if(!S.gvPick&&S.gv==='Kore')S.gv='Puck'/* the old default was a woman's voice */}catch(e){}
 const save=()=>{try{localStorage.setItem('al-state',JSON.stringify(S))}catch(e){toast('This phone’s storage is full.')}};
 let KEY={key:''};try{const k=obj(JSON.parse(localStorage.getItem('al-key')));if(typeof k.key==='string')KEY={key:k.key}}catch(e){}
 const hasKey=()=>!!KEY.key;
@@ -239,7 +239,7 @@ async function playBuf(buf,btn){stopPlay();const a=ac();audioMode('playback');tr
   src.onended=()=>{if(playing===me){playing=null;if(btn)btn.classList.remove('on');lamp()}};src.start()}
 
 /* ---------- a natural American voice: Gemini's speech model ---------- */
-const GV=[['Kore','Kore: woman, clear'],['Aoede','Aoede: woman, relaxed'],['Leda','Leda: woman, young'],['Puck','Puck: man, upbeat'],['Charon','Charon: man, calm'],['Fenrir','Fenrir: man, lively']];
+const GV=[['Puck','Puck: man, upbeat'],['Achird','Achird: man, friendly'],['Iapetus','Iapetus: man, clear'],['Charon','Charon: man, calm'],['Fenrir','Fenrir: man, lively'],['Kore','Kore: woman, clear'],['Aoede','Aoede: woman, relaxed'],['Leda','Leda: woman, young']];
 const TTS_FB=['gemini-2.5-flash-preview-tts','gemini-2.5-flash-tts','gemini-2.5-pro-preview-tts'];
 let TTSM=[];try{TTSM=arr(JSON.parse(localStorage.getItem('al-tts'))).map(String)}catch(e){}
 function rankTts(L){return[...new Set(L.filter(n=>/^gemini-.*tts/.test(n)))].sort((a,b)=>(/pro/.test(a)-/pro/.test(b))||(ver(b)-ver(a))||(/preview/.test(a)-/preview/.test(b))||a.localeCompare(b)).slice(0,4)}
@@ -1016,7 +1016,7 @@ $('#hideTxt').addEventListener('change',()=>renderCard());
 for(const id of ['#target','#snd'])$(id).addEventListener('click',()=>{$('#target').classList.remove('hid');$('#snd').classList.remove('hid')});
 $('#mineIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ACT.addMine()}});
 $('#voiceIn').addEventListener('change',e=>{S.voice=e.target.value;save();speak('Hi! This is how I sound.',null,1,false,true)});
-$('#gvIn').addEventListener('change',e=>{S.gv=e.target.value;save();if(S.gv!=='device'&&!hasKey())toast('Add your Gemini key above to hear this voice.');speak('Hi! I’m gonna help you sound more natural. Ready to practice?',null)});
+$('#gvIn').addEventListener('change',e=>{S.gv=e.target.value;S.gvPick=true;save();if(S.gv!=='device'&&!hasKey())toast('Add your Gemini key above to hear this voice.');speak('Hi! I’m gonna help you sound more natural. Ready to practice?',null)});
 $('#modelIn').addEventListener('change',e=>{S.model=e.target.value;save()});
 $('#langIn').innerHTML=LANGS.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');
 $('#lvlIn').addEventListener('change',e=>{S.lvl=e.target.value;save()});
