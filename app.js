@@ -246,7 +246,7 @@ function rankTts(L){return[...new Set(L.filter(n=>/^gemini-.*tts/.test(n)))].sor
 const gvName=()=>(GV.find(g=>g[0]===S.gv)||GV[0])[0];
 const gemOn=()=>hasKey()&&S.gv!=='device'&&S.ttsOut!==ptDay();
 const TC=new Map(),ttsCool={};let ttsListed=false,ttsWarned=false;
-const ttsKey=t=>'tts2|'+gvName()+'|'+t;
+const ttsKey=t=>'tts3|'+gvName()+'|'+t;
 /* clean the reading before it plays: cut the quiet tail and any short noise burst after the last word,
    then fade in and out so it never starts or stops with a click */
 function cleanPcm(u8,rate){const n=u8.length>>1,dv=new DataView(u8.buffer,u8.byteOffset,n*2),x=new Float32Array(n);
@@ -262,6 +262,19 @@ function cleanPcm(u8,rate){const n=u8.length>>1,dv=new DataView(u8.buffer,u8.byt
   const fi=Math.min(y.length,Math.round(rate*.006)),fo=Math.min(y.length,Math.round(rate*.05));
   for(let i=0;i<fi;i++)y[i]*=i/fi;for(let i=0;i<fo;i++)y[y.length-1-i]*=i/fo;return y}
 function pcmBuf(u8,rate){const y=cleanPcm(u8,rate),b=ac().createBuffer(1,Math.max(1,y.length),rate);b.getChannelData(0).set(y);return b}
+/* newer speech models send a WAV file: a header, the sound, then a block of file information at the end.
+   Read as sound, those bytes play as a burst of static, so keep only the sound */
+function unwav(u8,rate){const tag=(o)=>String.fromCharCode(u8[o],u8[o+1],u8[o+2],u8[o+3]);
+  if(u8.length<12||tag(0)!=='RIFF'||tag(8)!=='WAVE')return{u8,rate};
+  const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);let o=12,ch=1,bits=16,out=null;
+  while(o+8<=u8.length){const id=tag(o);let sz=dv.getUint32(o+4,true);const st=o+8;
+    if(id==='fmt '){ch=dv.getUint16(st+2,true)||1;rate=dv.getUint32(st+4,true)||rate;bits=dv.getUint16(st+14,true)||16}
+    else if(id==='data'){if(sz>u8.length-st)sz=u8.length-st;out=u8.subarray(st,st+sz);break}
+    o=st+sz+(sz&1)}
+  if(!out)return{u8:new Uint8Array(0),rate};
+  if(bits!==16)throw{msg:'audio format'};
+  if(ch>1){const n=Math.floor(out.length/(2*ch)),m=new Uint8Array(n*2);for(let i=0;i<n;i++){m[2*i]=out[2*i*ch];m[2*i+1]=out[2*i*ch+1]}out=m}
+  return{u8:new Uint8Array(out),rate}}
 async function ttsFetch(text){/* only the sentence: anything else in the request gets read aloud too */
   let last=null,daily=0,tried=0;
   for(const m of(TTSM.length?TTSM:TTS_FB)){if(ttsCool[m]>Date.now())continue;tried++;
@@ -270,7 +283,7 @@ async function ttsFetch(text){/* only the sentence: anything else in the request
       const p=arr(obj(obj(arr(j.candidates)[0]).content).parts).find(x=>x&&(x.inlineData||x.inline_data)),d=p&&(p.inlineData||p.inline_data);
       if(!d||!d.data)throw{msg:'no audio'};count(m,obj(j.usageMetadata).totalTokenCount);
       const rate=+((String(d.mimeType||d.mime_type||'').match(/rate=(\d+)/)||[])[1])||24000;
-      const bin=atob(d.data),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return{u8,rate}}
+      const bin=atob(d.data),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return unwav(u8,rate)}
     catch(e){last=e;const txt=(e.msg||'')+' '+(e.raw||'');
       if(e.http===429){if(/PerDay|per day|daily/i.test(txt)){daily++;ttsCool[m]=Date.now()+6*3600e3}else ttsCool[m]=Date.now()+60000;continue}
       if(e.http===404||(e.http===400&&/not found|not supported|unsupported/i.test(txt))){TTSM=TTSM.filter(x=>x!==m);continue}
