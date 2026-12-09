@@ -14,9 +14,9 @@ const ptDay=()=>{try{return new Date().toLocaleDateString('en-CA',{timeZone:'Ame
 const SPK='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 
 /* ---------- saved data (this phone only) ---------- */
-const DEF=()=>({voice:'',gv:'Puck',gvPick:false,rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:'',checks:[],chk:null,lvl:'B1',lang:'English',auto:true,daily:{},notes:[],hist:[],phr:{}});
+const DEF=()=>({voice:'',gv:'device',gvPick:false,rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:'',checks:[],chk:null,lvl:'B1',lang:'English',auto:true,daily:{},notes:[],hist:[],phr:{}});
 let S=DEF();
-try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||''),checks:arr(j.checks).filter(r=>r&&r.at).map(r=>({snds:{},tips:[],probs:[],...r})),chk:j.chk&&typeof j.chk==='object'&&Array.isArray(j.chk.res)?j.chk:null,daily:obj(j.daily),notes:arr(j.notes).filter(n=>n&&n.better),hist:arr(j.hist),phr:obj(j.phr),gv:String(j.gv||'Puck')};if(!S.gvPick&&S.gv==='Kore')S.gv='Puck'/* the old default was a woman's voice */}catch(e){}
+try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||''),checks:arr(j.checks).filter(r=>r&&r.at).map(r=>({snds:{},tips:[],probs:[],...r})),chk:j.chk&&typeof j.chk==='object'&&Array.isArray(j.chk.res)?j.chk:null,daily:obj(j.daily),notes:arr(j.notes).filter(n=>n&&n.better),hist:arr(j.hist),phr:obj(j.phr),gv:String(j.gv||'device')};if(!S.gvPick)S.gv='device'/* the phone's own voice is the default; a voice picked in Setup is kept */}catch(e){}
 const save=()=>{try{localStorage.setItem('al-state',JSON.stringify(S))}catch(e){toast('This phone’s storage is full.')}};
 let KEY={key:''};try{const k=obj(JSON.parse(localStorage.getItem('al-key')));if(typeof k.key==='string')KEY={key:k.key}}catch(e){}
 const hasKey=()=>!!KEY.key;
@@ -955,8 +955,8 @@ function renderCkEntry(){const l=lastCk(),due=ckDue(),E=$('#ckEntry');
 const rateTxt=r=>(+r).toFixed(2).replace(/0$/,'')+'×';
 function fillSetup(){$('#lvlIn').value=S.lvl;$('#langIn').value=S.lang;$('#autoIn').checked=!!S.auto;$('#keyIn').value=KEY.key;$('#l1In').value=S.l1||'';$('#rateIn').value=S.rate;$('#rateOut').textContent=rateTxt(S.rate);$('#sndIn').checked=!!S.snd;
   $('#keyMsg').textContent=hasKey()?'Connected. Your key is saved on this phone.':'';fillModels();fillVoices();
-  $('#gvIn').innerHTML='<optgroup label="Gemini voices (about 10 new sentences a day)">'+GV.map(g=>`<option value="${g[0]}">${esc(g[1])}</option>`).join('')+'</optgroup>'
-    +'<optgroup label="This phone"><option value="device">Phone’s own voice (free, unlimited, offline)</option></optgroup>';$('#gvIn').value=S.gv==='device'?'device':gvName()}
+  $('#gvIn').innerHTML='<optgroup label="This phone"><option value="device">Phone’s own voice (free, unlimited, offline)</option></optgroup>'
+    +'<optgroup label="Gemini voices (about 10 new sentences a day)">'+GV.map(g=>`<option value="${g[0]}">${esc(g[1])}</option>`).join('')+'</optgroup>';$('#gvIn').value=S.gv==='device'?'device':gvName()}
 function fillModels(){const L=MODELS.length?MODELS:[];$('#modelIn').innerHTML='<option value="auto">Automatic (recommended)</option>'+L.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('');
   $('#modelIn').value=L.includes(S.model)?S.model:'auto'}
 function fillVoices(){const el=$('#voiceIn'),note=$('#devNote');
