@@ -14,9 +14,9 @@ const ptDay=()=>{try{return new Date().toLocaleDateString('en-CA',{timeZone:'Ame
 const SPK='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 
 /* ---------- saved data (this phone only) ---------- */
-const DEF=()=>({voice:'',rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:'',checks:[],chk:null,lvl:'B1',lang:'English',auto:true,daily:{},notes:[],hist:[],phr:{}});
+const DEF=()=>({voice:'',gv:'Kore',rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:'',checks:[],chk:null,lvl:'B1',lang:'English',auto:true,daily:{},notes:[],hist:[],phr:{}});
 let S=DEF();
-try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||''),checks:arr(j.checks).filter(r=>r&&r.at).map(r=>({snds:{},tips:[],probs:[],...r})),chk:j.chk&&typeof j.chk==='object'&&Array.isArray(j.chk.res)?j.chk:null,daily:obj(j.daily),notes:arr(j.notes).filter(n=>n&&n.better),hist:arr(j.hist),phr:obj(j.phr)}}catch(e){}
+try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||''),checks:arr(j.checks).filter(r=>r&&r.at).map(r=>({snds:{},tips:[],probs:[],...r})),chk:j.chk&&typeof j.chk==='object'&&Array.isArray(j.chk.res)?j.chk:null,daily:obj(j.daily),notes:arr(j.notes).filter(n=>n&&n.better),hist:arr(j.hist),phr:obj(j.phr),gv:String(j.gv||'Kore')}}catch(e){}
 const save=()=>{try{localStorage.setItem('al-state',JSON.stringify(S))}catch(e){toast('This phone’s storage is full.')}};
 let KEY={key:''};try{const k=obj(JSON.parse(localStorage.getItem('al-key')));if(typeof k.key==='string')KEY={key:k.key}}catch(e){}
 const hasKey=()=>!!KEY.key;
@@ -65,7 +65,7 @@ const phName=p=>PH[p]?PH[p][0]:'';
 
 /* ---------- status, toast ---------- */
 let R=null,scoring=false,playing=null,thinking=0;
-function lamp(){const s=R&&!R.stopped?'Listening…':scoring||thinking?'Gemini is listening to you…':playing?'Playing…':'Ready';$('#status').textContent=s;$('#lamp').classList.toggle('lit',!!(R&&!R.stopped)||!!playing)}
+function lamp(){const s=R&&!R.stopped?'Listening…':scoring||thinking?'Gemini is listening to you…':playing?(playing.loading?'Getting the voice…':'Playing…'):'Ready';$('#status').textContent=s;$('#lamp').classList.toggle('lit',!!(R&&!R.stopped)||!!playing)}
 let toastT;function toast(m){const el=$('#toast');el.textContent=m;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),4500)}
 function needSetup(){toast('First add your free Gemini key in Setup.');show('setup')}
 
@@ -99,7 +99,9 @@ const ver=n=>{const m=n.match(/^gemini-(\d+(?:\.\d+)?)/);return m?+m[1]:0};
 function rank(list){const u=[...new Set(list.filter(usable))];const named=u.filter(n=>!/latest/.test(n));const L=named.length?named:u;
   return L.sort((a,b)=>(/preview/.test(a)-/preview/.test(b))||(ver(b)-ver(a))||(/lite/.test(a)-/lite/.test(b))||a.localeCompare(b)).slice(0,6)}
 async function listModels(){const j=await gfetch('models?pageSize=1000',null,20000);
-  const L=rank(arr(j.models).filter(m=>arr(m.supportedGenerationMethods).includes('generateContent')).map(m=>String(m.name||'').replace(/^models\//,'')));
+  const all=arr(j.models).filter(m=>arr(m.supportedGenerationMethods).includes('generateContent')).map(m=>String(m.name||'').replace(/^models\//,''));
+  const tts=rankTts(all);if(tts.length){TTSM=tts;try{localStorage.setItem('al-tts',JSON.stringify(tts))}catch(e){}}
+  const L=rank(all);
   MODELS=L;try{localStorage.setItem('al-models',JSON.stringify(L))}catch(e){}return L}
 const cool={};
 function order(){const base=MODELS.length?MODELS:FALLBACK;const L=S.model&&S.model!=='auto'?[S.model,...base.filter(m=>m!==S.model)]:[...base];const d=ptDay();
@@ -203,8 +205,10 @@ let skipNet=false;/* set when an online voice stayed silent: use the device's ow
 const okV=v=>!(skipNet&&!v.localService);
 const voice=()=>VOICES.find(v=>v.voiceURI===S.voice&&okV(v))||VOICES.find(okV)||VOICES[0]||null;
 function stopPlay(){const p=playing;playing=null;if(p){if(p.tts){clearTimeout(p.guard);clearTimeout(p.watch);try{SS.cancel()}catch(e){}}else{try{p.src.stop()}catch(e){}}if(p.btn)p.btn.classList.remove('on')}lamp()}
-function speak(text,btn,mul,retry){if(!text)return;if(!SS){toast('This browser has no built-in voices.');return}
+function speak(text,btn,mul,retry,dev){if(!text)return;
   if(btn&&playing&&playing.btn===btn&&!retry){stopPlay();return}
+  if(!dev&&!retry&&gemOn()){sayGem(text,btn,mul);return}
+  if(!SS){toast('This browser has no built-in voices.');return}
   const had=!!(playing&&playing.tts);stopPlay();audioMode('playback');
   /* clear the speech queue only when something is in it: iPhone Safari drops a sentence that starts right after a clear,
      so after clearing, wait a moment before speaking */
@@ -228,11 +232,54 @@ function speak(text,btn,mul,retry){if(!text)return;if(!SS){toast('This browser h
   const go=()=>{if(playing!==me)return;try{SS.speak(u)}catch(e){end()}};
   if(had||stuck)setTimeout(go,120);else go()}
 /* iPhone only lets a page speak after a tap: say an empty, silent sentence on the first tap so later sentences play */
-if(SS){const unlock=()=>{try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;u.lang='en-US';SS.speak(u)}catch(e){}};
+if(SS){const unlock=()=>{try{ac().resume()}catch(e){}try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;u.lang='en-US';SS.speak(u)}catch(e){}};
   document.addEventListener('touchend',unlock,{once:true,capture:true});document.addEventListener('mousedown',unlock,{once:true,capture:true})}
 async function playBuf(buf,btn){stopPlay();const a=ac();audioMode('playback');try{await a.resume()}catch(e){}
   const src=a.createBufferSource();src.buffer=buf;src.connect(a.destination);const me={src,btn};playing=me;if(btn)btn.classList.add('on');lamp();
   src.onended=()=>{if(playing===me){playing=null;if(btn)btn.classList.remove('on');lamp()}};src.start()}
+
+/* ---------- a natural American voice: Gemini's speech model ---------- */
+const GV=[['Kore','Kore: woman, clear'],['Aoede','Aoede: woman, relaxed'],['Leda','Leda: woman, young'],['Puck','Puck: man, upbeat'],['Charon','Charon: man, calm'],['Fenrir','Fenrir: man, lively']];
+const TTS_FB=['gemini-2.5-flash-preview-tts','gemini-2.5-flash-tts','gemini-2.5-pro-preview-tts'];
+let TTSM=[];try{TTSM=arr(JSON.parse(localStorage.getItem('al-tts'))).map(String)}catch(e){}
+function rankTts(L){return[...new Set(L.filter(n=>/^gemini-.*tts/.test(n)))].sort((a,b)=>(/pro/.test(a)-/pro/.test(b))||(ver(b)-ver(a))||(/preview/.test(a)-/preview/.test(b))||a.localeCompare(b)).slice(0,4)}
+const gvName=()=>(GV.find(g=>g[0]===S.gv)||GV[0])[0];
+const gemOn=()=>hasKey()&&S.gv!=='device'&&S.ttsOut!==ptDay();
+const TC=new Map(),ttsCool={};let ttsListed=false,ttsWarned=false;
+const ttsKey=(t,slow)=>'tts|'+gvName()+'|'+(slow?1:0)+'|'+t;
+function pcmBuf(u8,rate){const n=u8.length>>1,dv=new DataView(u8.buffer,u8.byteOffset,n*2),b=ac().createBuffer(1,Math.max(1,n),rate),c=b.getChannelData(0);
+  for(let i=0;i<n;i++)c[i]=dv.getInt16(i*2,true)/32768;return b}
+async function ttsFetch(text,slow){
+  const say=slow?`Say this slowly and clearly, the way a friendly American teacher shows a learner how it sounds, but keep the natural American stress, linking and intonation: ${text}`
+    :`Say this the way a friendly native speaker from the United States says it in everyday conversation, with natural rhythm, linking and intonation: ${text}`;
+  let last=null,daily=0,tried=0;
+  for(const m of(TTSM.length?TTSM:TTS_FB)){if(ttsCool[m]>Date.now())continue;tried++;
+    try{const j=await gfetch('models/'+encodeURIComponent(m)+':generateContent',{contents:[{role:'user',parts:[{text:say}]}],
+        generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:gvName()}}}}},45000);
+      const p=arr(obj(obj(arr(j.candidates)[0]).content).parts).find(x=>x&&(x.inlineData||x.inline_data)),d=p&&(p.inlineData||p.inline_data);
+      if(!d||!d.data)throw{msg:'no audio'};count(m,obj(j.usageMetadata).totalTokenCount);
+      const rate=+((String(d.mimeType||d.mime_type||'').match(/rate=(\d+)/)||[])[1])||24000;
+      const bin=atob(d.data),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return{u8,rate}}
+    catch(e){last=e;const txt=(e.msg||'')+' '+(e.raw||'');
+      if(e.http===429){if(/PerDay|per day|daily/i.test(txt)){daily++;ttsCool[m]=Date.now()+6*3600e3}else ttsCool[m]=Date.now()+60000;continue}
+      if(e.http===404||(e.http===400&&/not found|not supported|unsupported/i.test(txt))){TTSM=TTSM.filter(x=>x!==m);continue}
+      if(e.http>=500||e.msg==='no audio'||e.net)continue;
+      throw e}}
+  if(tried&&daily===tried){S.ttsOut=ptDay();save()}
+  throw last||{busy:true}}
+async function sayGem(text,btn,mul){stopPlay();const a=ac();audioMode('playback');try{a.resume()}catch(e){}/* wake the player inside the tap, or iPhone stays silent */
+  const slow=(mul||1)*(+S.rate||1)<.9,k=ttsKey(text,slow);
+  const me={gem:true,loading:true,btn};playing=me;if(btn)btn.classList.add('on');lamp();
+  try{let c=TC.get(k);
+    if(!c){c=await IDB.get(k).catch(()=>null);
+      if(!c||!c.pcm){if(!TTSM.length&&!ttsListed){ttsListed=true;try{await listModels()}catch(e){}}
+        const f=await ttsFetch(text,slow);c={rate:f.rate,pcm:f.u8.buffer.slice(f.u8.byteOffset,f.u8.byteOffset+f.u8.byteLength)};IDB.put(k,c).catch(()=>{})}
+      TC.set(k,c);if(TC.size>80)TC.delete(TC.keys().next().value)}
+    if(playing!==me)return;
+    const buf=pcmBuf(new Uint8Array(c.pcm),c.rate);playing=null;playBuf(buf,btn)}
+  catch(e){if(playing!==me)return;playing=null;if(btn)btn.classList.remove('on');lamp();
+    if(!ttsWarned){ttsWarned=true;toast(S.ttsOut===ptDay()?'Gemini’s voice used up today’s free limit, so the built-in voice reads until tomorrow.':'Couldn’t reach Gemini’s voice, so the built-in voice is reading for now.')}
+    speak(text,btn,mul,false,true)}}
 
 /* ---------- listening: record on the phone, then send the clip to Gemini ---------- */
 function resample16(x,from){const step=from/16000,a=Math.min(1,1-Math.exp(-2*Math.PI*7000/from)),f=new Float32Array(x.length);let lp=0;
@@ -870,7 +917,8 @@ function renderCkEntry(){const l=lastCk(),due=ckDue(),E=$('#ckEntry');
 /* ---------- setup ---------- */
 const rateTxt=r=>(+r).toFixed(2).replace(/0$/,'')+'×';
 function fillSetup(){$('#lvlIn').value=S.lvl;$('#langIn').value=S.lang;$('#autoIn').checked=!!S.auto;$('#keyIn').value=KEY.key;$('#l1In').value=S.l1||'';$('#rateIn').value=S.rate;$('#rateOut').textContent=rateTxt(S.rate);$('#sndIn').checked=!!S.snd;
-  $('#keyMsg').textContent=hasKey()?'Connected. Your key is saved on this phone.':'';fillModels();fillVoices()}
+  $('#keyMsg').textContent=hasKey()?'Connected. Your key is saved on this phone.':'';fillModels();fillVoices();
+  $('#gvIn').innerHTML=GV.map(g=>`<option value="${g[0]}">${esc(g[1])}</option>`).join('')+'<option value="device">Built-in voice only (works offline)</option>';$('#gvIn').value=S.gv==='device'?'device':gvName()}
 function fillModels(){const L=MODELS.length?MODELS:[];$('#modelIn').innerHTML='<option value="auto">Automatic (recommended)</option>'+L.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('');
   $('#modelIn').value=L.includes(S.model)?S.model:'auto'}
 function fillVoices(){const el=$('#voiceIn');if(!VOICES.length){el.innerHTML='<option value="">Default American voice</option>';return}
@@ -932,7 +980,8 @@ $('#lesson').addEventListener('change',e=>{setId=e.target.value;idx=0;stopPlay()
 $('#hideTxt').addEventListener('change',()=>renderCard());
 for(const id of ['#target','#snd'])$(id).addEventListener('click',()=>{$('#target').classList.remove('hid');$('#snd').classList.remove('hid')});
 $('#mineIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ACT.addMine()}});
-$('#voiceIn').addEventListener('change',e=>{S.voice=e.target.value;save();speak('Hi! This is how I sound.',null)});
+$('#voiceIn').addEventListener('change',e=>{S.voice=e.target.value;save();speak('Hi! This is how I sound.',null,1,false,true)});
+$('#gvIn').addEventListener('change',e=>{S.gv=e.target.value;save();if(S.gv!=='device'&&!hasKey())toast('Add your Gemini key above to hear this voice.');speak('Hi! I’m gonna help you sound more natural. Ready to practice?',null)});
 $('#modelIn').addEventListener('change',e=>{S.model=e.target.value;save()});
 $('#langIn').innerHTML=LANGS.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');
 $('#lvlIn').addEventListener('change',e=>{S.lvl=e.target.value;save()});
@@ -945,7 +994,7 @@ $('#rateIn').addEventListener('change',()=>{save();speak('This is my speaking sp
 $('#sndIn').addEventListener('change',e=>{S.snd=e.target.checked;save();renderCard()});
 let eraseArm=0;
 $('#erase').addEventListener('click',()=>{const b=$('#erase');if(Date.now()-eraseArm>4000){eraseArm=Date.now();b.textContent='Tap again to erase everything, including your key';setTimeout(()=>{b.textContent='Erase all my data'},4000);return}
-  try{['al-state','al-key','al-models','al-voices','al-talk','al-mk'].forEach(k=>localStorage.removeItem(k))}catch(e){}S=DEF();T={sc:'daily',custom:'',di:null,turns:[]};talkAudio=null;extra={};MK={};lastModel='';lastLines=[];KEY={key:''};MODELS=[];ckLast=null;ckMsg=null;IDB.clear().catch(()=>{});b.textContent='Erase all my data';fillSetup();renderHead();renderNeed();renderDay();renderChips();renderLog();toast('All your data and your key were erased.')});
+  try{['al-state','al-key','al-models','al-voices','al-talk','al-mk','al-tts'].forEach(k=>localStorage.removeItem(k))}catch(e){}S=DEF();T={sc:'daily',custom:'',di:null,turns:[]};talkAudio=null;extra={};MK={};lastModel='';lastLines=[];KEY={key:''};MODELS=[];TTSM=[];TC.clear();ckLast=null;ckMsg=null;IDB.clear().catch(()=>{});b.textContent='Erase all my data';fillSetup();renderHead();renderNeed();renderDay();renderChips();renderLog();toast('All your data and your key were erased.')});
 let lastDay=dayKey();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(R&&!R.stopped)stopRec('hidden');stopPlay();return}
   if(dayKey()!==lastDay){lastDay=dayKey();if(!shownLabel)shownId=topicFor();renderHead();renderDay()}});
