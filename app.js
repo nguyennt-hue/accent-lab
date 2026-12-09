@@ -194,12 +194,14 @@ const audioMode=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}
 const SS=window.speechSynthesis||null;
 let VOICES=[];
 const NOVELTY=/^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Ralph|Fred|Kathy|Grandma|Grandpa|Eddy|Flo|Reed|Rocko|Sandy|Shelley)\b/i;
-const FAVV=['Ava','Zoe','Samantha','Allison','Evan','Nathan','Tom','Susan','Joelle','Noelle','Nicky','Aaron'];
+const FAVV=['Evan','Nathan','Tom','Aaron','Alex','Ava','Zoe','Allison','Samantha','Susan','Joelle','Noelle','Nicky'];/* men first, then women */
+/* iPhone marks its best voices in the voice's ID, e.g. com.apple.voice.premium.en-US.Ava */
+const vq=v=>{const t=(v.name||'')+' '+(v.voiceURI||'');return/premium/i.test(t)?'Premium':/enhanced/i.test(t)?'Enhanced':''};
 function loadVoices(){if(!SS)return;let all=[];try{all=SS.getVoices()}catch(e){}
   const us=all.filter(v=>/^en[-_]US/i.test(v.lang)&&!NOVELTY.test(v.name));
   /* Chrome's "Google" voices stream from the internet: they can stay silent or cut off after about 15 seconds, so the voices built into the device come first */
   const gnet=v=>!v.localService&&/google/i.test(v.name);
-  const rk=v=>(gnet(v)?60:/premium/i.test(v.name)?0:/enhanced/i.test(v.name)?20:/natural|online|neural/i.test(v.name)?30:40)+(i=>i<0?15:i)(FAVV.findIndex(f=>v.name.startsWith(f)));
+  const rk=v=>(gnet(v)?60:vq(v)==='Premium'?0:vq(v)==='Enhanced'?20:/natural|online|neural/i.test(v.name)?30:40)+(i=>i<0?15:i)(FAVV.findIndex(f=>v.name.startsWith(f)));
   VOICES=us.sort((a,b)=>rk(a)-rk(b)||a.name.localeCompare(b.name));if(curView==='setup')fillVoices()}
 let skipNet=false;/* set when an online voice stayed silent: use the device's own voices from then on */
 const okV=v=>!(skipNet&&!v.localService);
@@ -953,11 +955,16 @@ function renderCkEntry(){const l=lastCk(),due=ckDue(),E=$('#ckEntry');
 const rateTxt=r=>(+r).toFixed(2).replace(/0$/,'')+'×';
 function fillSetup(){$('#lvlIn').value=S.lvl;$('#langIn').value=S.lang;$('#autoIn').checked=!!S.auto;$('#keyIn').value=KEY.key;$('#l1In').value=S.l1||'';$('#rateIn').value=S.rate;$('#rateOut').textContent=rateTxt(S.rate);$('#sndIn').checked=!!S.snd;
   $('#keyMsg').textContent=hasKey()?'Connected. Your key is saved on this phone.':'';fillModels();fillVoices();
-  $('#gvIn').innerHTML=GV.map(g=>`<option value="${g[0]}">${esc(g[1])}</option>`).join('')+'<option value="device">Built-in voice only (works offline)</option>';$('#gvIn').value=S.gv==='device'?'device':gvName()}
+  $('#gvIn').innerHTML='<optgroup label="Gemini voices (about 10 new sentences a day)">'+GV.map(g=>`<option value="${g[0]}">${esc(g[1])}</option>`).join('')+'</optgroup>'
+    +'<optgroup label="This phone"><option value="device">Phone’s own voice (free, unlimited, offline)</option></optgroup>';$('#gvIn').value=S.gv==='device'?'device':gvName()}
 function fillModels(){const L=MODELS.length?MODELS:[];$('#modelIn').innerHTML='<option value="auto">Automatic (recommended)</option>'+L.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('');
   $('#modelIn').value=L.includes(S.model)?S.model:'auto'}
-function fillVoices(){const el=$('#voiceIn');if(!VOICES.length){el.innerHTML='<option value="">Default American voice</option>';return}
-  el.innerHTML=VOICES.map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)}</option>`).join('');const v=voice();el.value=v?v.voiceURI:''}
+function fillVoices(){const el=$('#voiceIn'),note=$('#devNote');
+  const good=VOICES.some(v=>vq(v)),apple=/iPhone|iPad|Macintosh/.test(navigator.userAgent)&&VOICES.some(v=>/com\.apple/i.test(v.voiceURI||''));
+  if(note){note.hidden=good||!apple;}
+  if(!VOICES.length){el.innerHTML='<option value="">Default American voice</option>';return}
+  el.innerHTML=VOICES.map(v=>{const q=vq(v),nm=v.name.replace(/ - English \(United States\)$/,'');return`<option value="${esc(v.voiceURI)}">${esc(nm+(q&&!nm.includes(q)?` (${q})`:''))}</option>`}).join('');
+  const v=voice();el.value=v?v.voiceURI:''}
 async function saveKey(){const key=$('#keyIn').value.trim().replace(/\s+/g,''),msg=$('#keyMsg');S.l1=$('#l1In').value.trim().slice(0,40);save();
   if(!key){msg.textContent='Paste your key first.';return}
   const old=KEY;KEY={key};msg.textContent='Testing…';

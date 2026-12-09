@@ -518,12 +518,13 @@ details.card{border-top:1px solid var(--line);padding-top:6px}
       <h3>Coach voice</h3>
       <div class="form">
         <label>Voice<select id="gvIn"></select></label>
-        <label>Built-in voice (used when Gemini can’t)<select id="voiceIn"></select></label>
+        <label>Phone voice (also used when Gemini can’t)<select id="voiceIn"></select></label>
         <label><span>Speed: <span id="rateOut"></span></span><input type="range" id="rateIn" min="0.7" max="1.2" step="0.05"></label>
         <label class="tog full" style="color:var(--ink)"><input type="checkbox" id="sndIn"> Show the sounds-like spelling</label>
       </div>
       <div class="row"><button class="btn" data-act="tryVoice">Hear this voice</button></div>
-      <p class="mute" style="font-size:14px;margin-top:10px">The named voices come from Gemini and sound like real Americans, with natural rhythm and linking. They use your free Gemini key. Each sentence is saved on this phone the first time, so replaying it is free and instant. If Gemini is busy or out of free uses, the built-in voice reads instead. For the best built-in voice on iPhone: <b>Settings → Accessibility → Spoken Content → Voices → English</b>, then download one marked <b>Premium</b> or <b>Enhanced</b>.</p>
+      <div class="ckentry due" id="devNote" hidden style="margin-top:12px"><div><b>Your phone has only its basic, robotic voices.</b> Download a natural one: open iPhone <b>Settings → Accessibility → Spoken Content</b> (called <b>Read &amp; Speak</b> on newer iPhones) <b>→ Voices → English</b>. Pick <b>Evan</b> or <b>Nathan</b> for a man, or <b>Ava</b> or <b>Zoe</b> for a woman, and download the <b>Premium</b> or <b>Enhanced</b> version. Then close this app fully and open it again.</div></div>
+      <p class="mute" style="font-size:14px;margin-top:10px">The named voices come from Gemini and sound like real Americans. They use your free Gemini key, which allows about 10 new sentences a day; replays are free. The phone’s own voice is free and unlimited and works offline. It sounds natural only if you download a <b>Premium</b> or <b>Enhanced</b> voice (iPhone <b>Settings → Accessibility → Spoken Content → Voices → English</b>). The best one you have is picked first, with men’s voices before women’s.</p>
     </div>
     <div class="card">
       <h3>Your data</h3>
@@ -539,8 +540,8 @@ details.card{border-top:1px solid var(--line);padding-top:6px}
   <button class="tab" role="tab" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Progress</span></button>
 </div></nav>
 <div id="toast" role="status"></div>
-<script src="lessons.js?v=10"></script>
-<script src="topics.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="lessons.js?v=11"></script>
+<script src="topics.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
