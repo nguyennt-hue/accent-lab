@@ -204,7 +204,7 @@ function loadVoices(){if(!SS)return;let all=[];try{all=SS.getVoices()}catch(e){}
 let skipNet=false;/* set when an online voice stayed silent: use the device's own voices from then on */
 const okV=v=>!(skipNet&&!v.localService);
 const voice=()=>VOICES.find(v=>v.voiceURI===S.voice&&okV(v))||VOICES.find(okV)||VOICES[0]||null;
-function stopPlay(){const p=playing;playing=null;if(p){if(p.tts){clearTimeout(p.guard);clearTimeout(p.watch);try{SS.cancel()}catch(e){}}else{try{p.src.stop()}catch(e){}}if(p.btn)p.btn.classList.remove('on')}lamp()}
+function stopPlay(){const p=playing;playing=null;if(p){if(p.tts){clearTimeout(p.guard);clearTimeout(p.watch);try{SS.cancel()}catch(e){}}else if(p.el){try{p.el.pause()}catch(e){}}else{try{p.src.stop()}catch(e){}}if(p.btn)p.btn.classList.remove('on')}lamp()}
 function speak(text,btn,mul,retry,dev){if(!text)return;
   if(btn&&playing&&playing.btn===btn&&!retry){stopPlay();return}
   if(!dev&&!retry&&gemOn()){sayGem(text,btn,mul);return}
@@ -246,15 +246,26 @@ function rankTts(L){return[...new Set(L.filter(n=>/^gemini-.*tts/.test(n)))].sor
 const gvName=()=>(GV.find(g=>g[0]===S.gv)||GV[0])[0];
 const gemOn=()=>hasKey()&&S.gv!=='device'&&S.ttsOut!==ptDay();
 const TC=new Map(),ttsCool={};let ttsListed=false,ttsWarned=false;
-const ttsKey=(t,slow)=>'tts|'+gvName()+'|'+(slow?1:0)+'|'+t;
-function pcmBuf(u8,rate){const n=u8.length>>1,dv=new DataView(u8.buffer,u8.byteOffset,n*2),b=ac().createBuffer(1,Math.max(1,n),rate),c=b.getChannelData(0);
-  for(let i=0;i<n;i++)c[i]=dv.getInt16(i*2,true)/32768;return b}
-async function ttsFetch(text,slow){
-  const say=slow?`Say this slowly and clearly, the way a friendly American teacher shows a learner how it sounds, but keep the natural American stress, linking and intonation: ${text}`
-    :`Say this the way a friendly native speaker from the United States says it in everyday conversation, with natural rhythm, linking and intonation: ${text}`;
+const ttsKey=t=>'tts2|'+gvName()+'|'+t;
+/* clean the reading before it plays: cut the quiet tail and any short noise burst after the last word,
+   then fade in and out so it never starts or stops with a click */
+function cleanPcm(u8,rate){const n=u8.length>>1,dv=new DataView(u8.buffer,u8.byteOffset,n*2),x=new Float32Array(n);
+  for(let i=0;i<n;i++)x[i]=dv.getInt16(i*2,true)/32768;
+  const w=Math.max(1,Math.round(rate*.02)),W=Math.ceil(n/w),pk=new Float32Array(W);
+  for(let k=0;k<W;k++){let m=0;for(let i=k*w,e=Math.min(n,i+w);i<e;i++){const a=Math.abs(x[i]);if(a>m)m=a}pk[k]=m}
+  const loud=k=>pk[k]>.03;let k=W-1,skips=0;
+  for(;;){while(k>=0&&!loud(k))k--;if(k<0)break;
+    let b=k;while(b>=0&&loud(b))b--;let q=b;while(q>=0&&!loud(q))q--;
+    if(skips<2&&q>=0&&(k-b)<=4&&(b-q)>=8){k=b;skips++;continue}/* a blip of 80 ms or less after a pause: not a word */
+    break}
+  const end=k<0?n:Math.min(n,(k+1)*w+Math.round(rate*.12)),y=x.subarray(0,end);
+  const fi=Math.min(y.length,Math.round(rate*.006)),fo=Math.min(y.length,Math.round(rate*.05));
+  for(let i=0;i<fi;i++)y[i]*=i/fi;for(let i=0;i<fo;i++)y[y.length-1-i]*=i/fo;return y}
+function pcmBuf(u8,rate){const y=cleanPcm(u8,rate),b=ac().createBuffer(1,Math.max(1,y.length),rate);b.getChannelData(0).set(y);return b}
+async function ttsFetch(text){/* only the sentence: anything else in the request gets read aloud too */
   let last=null,daily=0,tried=0;
   for(const m of(TTSM.length?TTSM:TTS_FB)){if(ttsCool[m]>Date.now())continue;tried++;
-    try{const j=await gfetch('models/'+encodeURIComponent(m)+':generateContent',{contents:[{role:'user',parts:[{text:say}]}],
+    try{const j=await gfetch('models/'+encodeURIComponent(m)+':generateContent',{contents:[{role:'user',parts:[{text}]}],
         generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:gvName()}}}}},45000);
       const p=arr(obj(obj(arr(j.candidates)[0]).content).parts).find(x=>x&&(x.inlineData||x.inline_data)),d=p&&(p.inlineData||p.inline_data);
       if(!d||!d.data)throw{msg:'no audio'};count(m,obj(j.usageMetadata).totalTokenCount);
@@ -267,16 +278,27 @@ async function ttsFetch(text,slow){
       throw e}}
   if(tried&&daily===tried){S.ttsOut=ptDay();save()}
   throw last||{busy:true}}
+/* Slowly and the speed setting play the same recording slower, keeping the pitch: an audio element does that */
+const AEL=new Audio();try{AEL.preservesPitch=true;AEL.webkitPreservesPitch=true;AEL.mozPreservesPitch=true}catch(e){}
+let SILENT='',elURL='';
+function playEl(c,r,btn){stopPlay();audioMode('playback');if(elURL)URL.revokeObjectURL(elURL);
+  const y=cleanPcm(new Uint8Array(c.pcm),c.rate),i16=new Int16Array(y.length);for(let i=0;i<y.length;i++)i16[i]=clamp(Math.round(y[i]*32767),-32768,32767);
+  elURL=URL.createObjectURL(new Blob([wav16(i16,c.rate)],{type:'audio/wav'}));
+  const me={el:AEL,btn};playing=me;if(btn)btn.classList.add('on');lamp();
+  const done=()=>{if(playing===me){playing=null;if(btn)btn.classList.remove('on');lamp()}};
+  AEL.onended=done;AEL.onerror=done;AEL.src=elURL;AEL.defaultPlaybackRate=r;AEL.playbackRate=r;
+  AEL.play().then(()=>{AEL.playbackRate=r}).catch(()=>{done();playBuf(pcmBuf(new Uint8Array(c.pcm),c.rate),btn)})}
 async function sayGem(text,btn,mul){stopPlay();const a=ac();audioMode('playback');try{a.resume()}catch(e){}/* wake the player inside the tap, or iPhone stays silent */
-  const slow=(mul||1)*(+S.rate||1)<.9,k=ttsKey(text,slow);
+  const r=clamp((mul||1)*(+S.rate||1),.5,1.5),slowly=Math.abs(r-1)>.01,k=ttsKey(text);
+  if(slowly){try{if(!SILENT)SILENT=URL.createObjectURL(new Blob([wav16(new Int16Array(800))],{type:'audio/wav'}));AEL.onended=AEL.onerror=null;AEL.src=SILENT;AEL.play().catch(()=>{})}catch(e){}}
   const me={gem:true,loading:true,btn};playing=me;if(btn)btn.classList.add('on');lamp();
   try{let c=TC.get(k);
     if(!c){c=await IDB.get(k).catch(()=>null);
       if(!c||!c.pcm){if(!TTSM.length&&!ttsListed){ttsListed=true;try{await listModels()}catch(e){}}
-        const f=await ttsFetch(text,slow);c={rate:f.rate,pcm:f.u8.buffer.slice(f.u8.byteOffset,f.u8.byteOffset+f.u8.byteLength)};IDB.put(k,c).catch(()=>{})}
+        const f=await ttsFetch(text);c={rate:f.rate,pcm:f.u8.buffer.slice(f.u8.byteOffset,f.u8.byteOffset+f.u8.byteLength)};IDB.put(k,c).catch(()=>{})}
       TC.set(k,c);if(TC.size>80)TC.delete(TC.keys().next().value)}
-    if(playing!==me)return;
-    const buf=pcmBuf(new Uint8Array(c.pcm),c.rate);playing=null;playBuf(buf,btn)}
+    if(playing!==me)return;playing=null;
+    if(slowly)playEl(c,r,btn);else playBuf(pcmBuf(new Uint8Array(c.pcm),c.rate),btn)}
   catch(e){if(playing!==me)return;playing=null;if(btn)btn.classList.remove('on');lamp();
     if(!ttsWarned){ttsWarned=true;toast(S.ttsOut===ptDay()?'Gemini’s voice used up today’s free limit, so the built-in voice reads until tomorrow.':'Couldn’t reach Gemini’s voice, so the built-in voice is reading for now.')}
     speak(text,btn,mul,false,true)}}
@@ -285,8 +307,8 @@ async function sayGem(text,btn,mul){stopPlay();const a=ac();audioMode('playback'
 function resample16(x,from){const step=from/16000,a=Math.min(1,1-Math.exp(-2*Math.PI*7000/from)),f=new Float32Array(x.length);let lp=0;
   for(let i=0;i<x.length;i++){lp+=a*(x[i]-lp);f[i]=lp}
   const n=Math.floor((f.length-1)/step),o=new Int16Array(n);for(let k=0;k<n;k++){const p=k*step,i=Math.floor(p),t=p-i,v=f[i]+(f[i+1]-f[i])*t;o[k]=clamp(Math.round(v*32767),-32768,32767)}return o}
-function wav16(pcm){const b=new ArrayBuffer(44+pcm.length*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
-  w(0,'RIFF');v.setUint32(4,36+pcm.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,pcm.length*2,true);
+function wav16(pcm,sr){sr=sr||16000;const b=new ArrayBuffer(44+pcm.length*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+pcm.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,pcm.length*2,true);
   new Int16Array(b,44).set(pcm);return new Uint8Array(b)}
 function b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
 /* cut the silence before and after you speak (keeps a little margin) */
