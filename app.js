@@ -205,23 +205,31 @@ const voice=()=>VOICES.find(v=>v.voiceURI===S.voice&&okV(v))||VOICES.find(okV)||
 function stopPlay(){const p=playing;playing=null;if(p){if(p.tts){clearTimeout(p.guard);clearTimeout(p.watch);try{SS.cancel()}catch(e){}}else{try{p.src.stop()}catch(e){}}if(p.btn)p.btn.classList.remove('on')}lamp()}
 function speak(text,btn,mul,retry){if(!text)return;if(!SS){toast('This browser has no built-in voices.');return}
   if(btn&&playing&&playing.btn===btn&&!retry){stopPlay();return}
-  stopPlay();audioMode('playback');
-  /* Chrome can get stuck with an old sentence in its queue: clear it, and give it a moment after clearing */
-  const busy=SS.speaking||SS.pending;try{SS.cancel();if(SS.paused)SS.resume()}catch(e){}
+  const had=!!(playing&&playing.tts);stopPlay();audioMode('playback');
+  /* clear the speech queue only when something is in it: iPhone Safari drops a sentence that starts right after a clear,
+     so after clearing, wait a moment before speaking */
+  const stuck=!had&&!retry&&SS.pending;if(stuck){try{SS.cancel()}catch(e){}}
+  try{if(SS.paused)SS.resume()}catch(e){}
   const u=new SpeechSynthesisUtterance(text);u.lang='en-US';const v=voice();if(v)u.voice=v;const rate=clamp((+S.rate||1)*(mul||1),.5,1.5);u.rate=rate;
   const me={tts:true,btn,u,started:false};playing=me;if(btn)btn.classList.add('on');lamp();
   const end=()=>{clearTimeout(me.guard);clearTimeout(me.watch);if(playing===me){playing=null;if(btn)btn.classList.remove('on');lamp()}};
+  /* it didn't start: clear the queue and try once more; an online voice that stayed silent is swapped for one built into the device */
+  const again=()=>{if(playing!==me)return;clearTimeout(me.guard);clearTimeout(me.watch);
+    const net=v&&!v.localService&&VOICES.some(x=>x.localService);if(net)skipNet=true;
+    playing=null;try{SS.cancel()}catch(e){}
+    if(net){const lv=voice();toast(`The online voice didn’t play, so I switched to ${lv?lv.name.replace(/ - .*$/,''):'a built-in voice'}. You can change it in Setup.`)}
+    setTimeout(()=>speak(text,btn,mul,true),150)};
   u.onstart=()=>{me.started=true};u.onend=end;
-  u.onerror=e=>{const er=e&&e.error;if(er==='interrupted'||er==='canceled'){end();return}if(!me.started&&!retry&&v&&!v.localService){fallback();return}end();if(er==='not-allowed')toast('Tap Listen again to hear the coach.')};
-  /* no sound within 2.5 seconds: switch to a voice built into the device and try once more */
-  const fallback=()=>{if(playing!==me)return;clearTimeout(me.guard);clearTimeout(me.watch);
-    if(!retry&&v&&!v.localService&&VOICES.some(x=>x.localService)){skipNet=true;playing=null;try{SS.cancel()}catch(e){}const lv=voice();
-      toast(`The online voice didn’t play, so I switched to ${lv?lv.name.replace(/ - .*$/,''):'a built-in voice'}. You can change it in Setup.`);setTimeout(()=>speak(text,btn,mul,true),80);return}
-    end();toast('No sound? Check that your volume is up and this tab isn’t muted.')};
-  me.watch=setTimeout(()=>{if(me.started)return;if(v&&!v.localService&&!retry)fallback();else if(!SS.speaking)fallback()},2500);
+  u.onerror=e=>{const er=e&&e.error;if(er==='interrupted'||er==='canceled'){end();return}
+    if(er==='not-allowed'){end();toast('Tap Listen again to hear the coach.');return}
+    if(!me.started&&!retry){again();return}end()};
+  me.watch=setTimeout(()=>{if(me.started)return;if(!retry){again();return}end();toast('No sound? Turn the volume up. On iPhone, also check that the side switch isn’t on silent.')},2500);
   me.guard=setTimeout(end,4000+text.length*110/rate);/* some phones never say "ended" */
   const go=()=>{if(playing!==me)return;try{SS.speak(u)}catch(e){end()}};
-  if(busy)setTimeout(go,80);else go()}
+  if(had||stuck)setTimeout(go,120);else go()}
+/* iPhone only lets a page speak after a tap: say an empty, silent sentence on the first tap so later sentences play */
+if(SS){const unlock=()=>{try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;u.lang='en-US';SS.speak(u)}catch(e){}};
+  document.addEventListener('touchend',unlock,{once:true,capture:true});document.addEventListener('mousedown',unlock,{once:true,capture:true})}
 async function playBuf(buf,btn){stopPlay();const a=ac();audioMode('playback');try{await a.resume()}catch(e){}
   const src=a.createBufferSource();src.buffer=buf;src.connect(a.destination);const me={src,btn};playing=me;if(btn)btn.classList.add('on');lamp();
   src.onended=()=>{if(playing===me){playing=null;if(btn)btn.classList.remove('on');lamp()}};src.start()}
