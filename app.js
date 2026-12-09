@@ -195,18 +195,33 @@ const NOVELTY=/^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jeste
 const FAVV=['Ava','Zoe','Samantha','Allison','Evan','Nathan','Tom','Susan','Joelle','Noelle','Nicky','Aaron'];
 function loadVoices(){if(!SS)return;let all=[];try{all=SS.getVoices()}catch(e){}
   const us=all.filter(v=>/^en[-_]US/i.test(v.lang)&&!NOVELTY.test(v.name));
-  const rk=v=>(/premium/i.test(v.name)?0:/enhanced/i.test(v.name)?20:/google|natural|online|neural/i.test(v.name)?30:40)+(i=>i<0?15:i)(FAVV.findIndex(f=>v.name.startsWith(f)));
+  /* Chrome's "Google" voices stream from the internet: they can stay silent or cut off after about 15 seconds, so the voices built into the device come first */
+  const gnet=v=>!v.localService&&/google/i.test(v.name);
+  const rk=v=>(gnet(v)?60:/premium/i.test(v.name)?0:/enhanced/i.test(v.name)?20:/natural|online|neural/i.test(v.name)?30:40)+(i=>i<0?15:i)(FAVV.findIndex(f=>v.name.startsWith(f)));
   VOICES=us.sort((a,b)=>rk(a)-rk(b)||a.name.localeCompare(b.name));if(curView==='setup')fillVoices()}
-const voice=()=>VOICES.find(v=>v.voiceURI===S.voice)||VOICES[0]||null;
-function stopPlay(){const p=playing;playing=null;if(p){if(p.tts){clearTimeout(p.guard);try{SS.cancel()}catch(e){}}else{try{p.src.stop()}catch(e){}}if(p.btn)p.btn.classList.remove('on')}lamp()}
-function speak(text,btn,mul){if(!text)return;if(!SS){toast('This browser has no built-in voices.');return}
-  if(btn&&playing&&playing.btn===btn){stopPlay();return}
+let skipNet=false;/* set when an online voice stayed silent: use the device's own voices from then on */
+const okV=v=>!(skipNet&&!v.localService);
+const voice=()=>VOICES.find(v=>v.voiceURI===S.voice&&okV(v))||VOICES.find(okV)||VOICES[0]||null;
+function stopPlay(){const p=playing;playing=null;if(p){if(p.tts){clearTimeout(p.guard);clearTimeout(p.watch);try{SS.cancel()}catch(e){}}else{try{p.src.stop()}catch(e){}}if(p.btn)p.btn.classList.remove('on')}lamp()}
+function speak(text,btn,mul,retry){if(!text)return;if(!SS){toast('This browser has no built-in voices.');return}
+  if(btn&&playing&&playing.btn===btn&&!retry){stopPlay();return}
   stopPlay();audioMode('playback');
+  /* Chrome can get stuck with an old sentence in its queue: clear it, and give it a moment after clearing */
+  const busy=SS.speaking||SS.pending;try{SS.cancel();if(SS.paused)SS.resume()}catch(e){}
   const u=new SpeechSynthesisUtterance(text);u.lang='en-US';const v=voice();if(v)u.voice=v;const rate=clamp((+S.rate||1)*(mul||1),.5,1.5);u.rate=rate;
-  const me={tts:true,btn};playing=me;if(btn)btn.classList.add('on');lamp();
-  const end=()=>{clearTimeout(me.guard);if(playing===me){playing=null;if(btn)btn.classList.remove('on');lamp()}};u.onend=end;u.onerror=end;
-  me.guard=setTimeout(end,2500+text.length*110/rate);/* some phones never say "ended" */
-  try{SS.speak(u)}catch(e){end()}}
+  const me={tts:true,btn,u,started:false};playing=me;if(btn)btn.classList.add('on');lamp();
+  const end=()=>{clearTimeout(me.guard);clearTimeout(me.watch);if(playing===me){playing=null;if(btn)btn.classList.remove('on');lamp()}};
+  u.onstart=()=>{me.started=true};u.onend=end;
+  u.onerror=e=>{const er=e&&e.error;if(er==='interrupted'||er==='canceled'){end();return}if(!me.started&&!retry&&v&&!v.localService){fallback();return}end();if(er==='not-allowed')toast('Tap Listen again to hear the coach.')};
+  /* no sound within 2.5 seconds: switch to a voice built into the device and try once more */
+  const fallback=()=>{if(playing!==me)return;clearTimeout(me.guard);clearTimeout(me.watch);
+    if(!retry&&v&&!v.localService&&VOICES.some(x=>x.localService)){skipNet=true;playing=null;try{SS.cancel()}catch(e){}const lv=voice();
+      toast(`The online voice didn’t play, so I switched to ${lv?lv.name.replace(/ - .*$/,''):'a built-in voice'}. You can change it in Setup.`);setTimeout(()=>speak(text,btn,mul,true),80);return}
+    end();toast('No sound? Check that your volume is up and this tab isn’t muted.')};
+  me.watch=setTimeout(()=>{if(me.started)return;if(v&&!v.localService&&!retry)fallback();else if(!SS.speaking)fallback()},2500);
+  me.guard=setTimeout(end,4000+text.length*110/rate);/* some phones never say "ended" */
+  const go=()=>{if(playing!==me)return;try{SS.speak(u)}catch(e){end()}};
+  if(busy)setTimeout(go,80);else go()}
 async function playBuf(buf,btn){stopPlay();const a=ac();audioMode('playback');try{await a.resume()}catch(e){}
   const src=a.createBufferSource();src.buffer=buf;src.connect(a.destination);const me={src,btn};playing=me;if(btn)btn.classList.add('on');lamp();
   src.onended=()=>{if(playing===me){playing=null;if(btn)btn.classList.remove('on');lamp()}};src.start()}
