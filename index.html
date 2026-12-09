@@ -174,7 +174,7 @@ h2{font-size:clamp(26px,6.6vw,36px);font-weight:800}
 .plan{list-style:none;margin:20px 0 0;padding:0}
 .plan>li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;padding:16px 0 6px;border-top:1px solid rgba(127,127,127,.35)}
 .num{width:30px;height:30px;border-radius:50%;border:2px solid currentColor;display:grid;place-items:center;font-weight:800;font-size:15px;opacity:.8}
-.plan li.done .num{background:var(--red);border-color:var(--red);color:#fff;opacity:1}
+.plan li.done .num{background:var(--ink);border-color:var(--ink);opacity:1}
 .plan h4{margin:3px 0 2px;font-size:18px;font-weight:800;font-stretch:110%}
 .plan .note{font-size:15px;opacity:.8}
 .plan .note .snd{font-size:15px;opacity:1}
@@ -247,6 +247,99 @@ h2{font-size:clamp(26px,6.6vw,36px);font-weight:800}
 .ckrow audio{width:100%;margin-top:6px}
 .trend{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:15px}
 .trend li{display:flex;justify-content:space-between;gap:12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+/* ---------- redesign: slim header, bottom tab bar, checklist, mic dock ---------- */
+:root{--navh:calc(64px + env(safe-area-inset-bottom));--pad:max(4vw,16px)}
+.top{padding:calc(10px + env(safe-area-inset-top)) var(--pad) 12px}
+.top .in{gap:12px}
+.brand{flex:1}
+h1{font-size:22px;font-weight:800}
+.air{margin-top:3px;font-size:14px;flex-wrap:wrap;gap:2px 8px}
+.air .sub{margin:0;opacity:.85;font-weight:500;font-size:14px}
+.air .sub:not(:empty)::before{content:"·";margin-right:8px}
+.today{width:54px;height:54px}
+.rbg,.rfg{stroke-width:8}
+.ringtxt b{font-size:18px}
+.ringtxt span{font-size:10px;opacity:.9;margin-top:1px}
+.gear{width:44px;height:44px;margin:0;top:0;flex:none}
+main{padding:18px var(--pad) calc(var(--navh) + 40px)}
+.tabs{position:fixed;top:auto;left:0;right:0;bottom:0;z-index:8;border-bottom:0;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);background:var(--bg)}
+.tabs .in{grid-template-columns:repeat(4,minmax(0,1fr));padding:0 4px}
+.tab{display:grid;justify-items:center;align-content:center;gap:2px;min-height:64px;font-size:12px;font-weight:700;border:0;padding:0;color:var(--mute)}
+.tab svg{width:26px;height:26px;padding:2px 14px;box-sizing:content-box;border-radius:999px;transition:background .15s}
+.tab[aria-selected=true]{color:var(--ink)}
+.tab[aria-selected=true] svg{background:var(--redsoft);color:var(--rtext)}
+#toast{bottom:calc(var(--navh) + 14px)}
+.notice{border-radius:18px;padding:14px 16px}
+h3{margin:26px 0 10px}
+/* Today */
+.cue{padding:20px 20px 12px;border-radius:24px}
+.cue ul{font-size:15px;margin-top:12px;opacity:.9}
+.cuefoot{display:flex;justify-content:space-between;gap:10px;margin-top:6px}
+.planhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:24px}
+.planhead h3{margin:0}
+.planhead p{font-size:14px;font-weight:700;color:var(--mute)}
+.pbar{height:8px;border-radius:4px;background:var(--panel);overflow:hidden;margin:10px 0 12px}
+.pbar i{display:block;height:100%;width:0;background:var(--red);border-radius:4px;transition:width .4s}
+.plan{margin:0;display:grid;gap:10px}
+.plan>li{display:block;padding:0;border:0}
+.prow,.pbox{width:100%;border:1.5px solid var(--line);background:var(--bg);border-radius:18px;padding:14px}
+.prow{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;min-height:72px}
+.phead{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:start}
+.ptxt{display:grid;gap:2px}
+.ptxt>b{font-size:17px;font-weight:800;font-stretch:110%}
+.ptxt .note b{font-weight:700}
+.ptxt .note{font-size:14px;color:var(--mute);opacity:1;line-height:1.4}
+.plan .note .snd{font-size:14px}
+.num{opacity:1;color:var(--mute)}
+.go{display:inline-flex;align-items:center;gap:2px;font-size:14px;font-weight:700;color:var(--rtext);white-space:nowrap}
+.plan li.done .prow,.plan li.done .pbox{background:var(--panel);border-color:transparent}
+.plan li.done .go{color:var(--mute)}
+.plan li.done .num{color:var(--bg)}
+.plan li.next .prow,.plan li.next .pbox{border-color:var(--red);box-shadow:0 0 0 3px var(--redsoft)}
+.plan li.next .num{background:var(--red);border-color:var(--red);color:#fff}
+.plan li.next .ptxt>b::after{content:"Next";display:inline-block;margin-left:8px;background:var(--red);color:#fff;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;vertical-align:2px;font-stretch:100%}
+.pbox .chips{margin:12px 0 0;gap:6px}
+.pbox .chip{font-size:14px;padding:6px 12px;min-height:38px}
+.pbox .row{margin-top:12px}
+.pbox .row .btn{flex:1 1 160px}
+#phrBox .plist{margin:10px 4px 4px;padding:0 10px}
+#phrBox .plist li{border-left-color:var(--red)}
+#phrBox .plist small{color:var(--mute);opacity:1}
+.fold summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary h3{margin:0}
+.fold .chev{transition:transform .2s;color:var(--mute);flex:none}
+.fold[open] .chev{transform:rotate(90deg)}
+details.card{border-top:1px solid var(--line);padding-top:6px}
+.solo{background:var(--panel);border-radius:22px;padding:18px;margin-top:20px}
+.solo .seg{background:var(--bg)}
+.solo .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+/* Practice */
+.lpick{display:flex;gap:10px;align-items:center}
+.lpick select{flex:1;font-weight:700}
+.lpick .btn{flex:none;padding:0 16px;font-size:15px}
+.tipc{border-left:0;padding:0;margin:8px 0 0}
+.tipc summary{min-height:44px}
+#lsName{font-size:19px;font-weight:800;font-stretch:116%;line-height:1.15}
+.more{display:inline-flex;align-items:center;font-size:14px;font-weight:700;color:var(--rtext);white-space:nowrap}
+.tipc p{font-size:15px;color:var(--mute);padding-bottom:6px}
+.shadow{margin-top:10px}
+.dock{position:sticky;bottom:var(--navh);z-index:5;background:var(--bg);border-top:1px solid var(--line);margin:18px calc(-1 * var(--pad)) 0;padding:10px var(--pad);display:grid;grid-template-columns:58px minmax(0,1fr) 58px;align-items:center;gap:8px}
+.dnav{border:0;background:var(--panel);border-radius:16px;min-height:58px;display:grid;justify-items:center;align-content:center;gap:0;font-size:12px;font-weight:700;color:var(--ink)}
+.dnav:disabled{opacity:.4}
+.dmic{display:flex;align-items:center;justify-content:center;gap:12px}
+.dmic .micbig{width:68px;height:68px;flex:none}
+.dlbl{display:grid;gap:4px;max-width:150px}
+.dlbl .miclbl{text-align:left;font-size:14px;line-height:1.25}
+/* Talk */
+.composer{bottom:var(--navh);padding:10px 0;margin:0 calc(-1 * var(--pad));padding-left:var(--pad);padding-right:var(--pad)}
+/* Check-up entry in Progress */
+.ckentry{display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--panel);border-radius:20px;padding:16px;margin-bottom:18px}
+.ckentry.due{background:var(--redsoft)}
+.ckentry p{font-size:15px}
+.ckentry .btn{flex:none}
+.back{display:inline-flex;align-items:center;gap:2px;margin:-6px 0 6px}
+@media(max-width:380px){.dlbl{max-width:110px}.lpick .btn{padding:0 12px}}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,30px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-size:15px;opacity:0;pointer-events:none;transition:.25s;max-width:min(92vw,480px);z-index:9}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.form{grid-template-columns:minmax(0,1fr)}.rhead{align-items:flex-start}.hist li{flex-direction:column;gap:2px}}
@@ -256,24 +349,17 @@ h2{font-size:clamp(26px,6.6vw,36px);font-weight:800}
 <body>
 <header class="top">
   <div class="in">
-    <div>
-      <h1>Accent Lab <button class="gear" data-tab="setup" aria-label="Setup"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></h1>
-      <p class="air"><span id="lamp" class="lamp"></span><span id="status">Ready</span></p>
-      <p class="sub" id="todayTxt"></p>
+    <div class="brand">
+      <h1>Accent Lab</h1>
+      <p class="air"><span id="lamp" class="lamp"></span><span id="status">Ready</span><span class="sub" id="todayTxt"></span></p>
     </div>
     <div class="today" role="img" id="todayRing" aria-label="Today's average score">
       <svg class="ring" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="34" class="rbg"/><circle cx="40" cy="40" r="34" class="rfg" id="ringFg"/></svg>
-      <div class="ringtxt" aria-hidden="true"><b id="avgToday">–</b><span>today's</span><span>average</span></div>
+      <div class="ringtxt" aria-hidden="true"><b id="avgToday">–</b><span>today</span></div>
     </div>
+    <button class="gear" data-tab="setup" aria-label="Setup"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </div>
 </header>
-<nav class="tabs" aria-label="Sections"><div class="in" role="tablist">
-  <button class="tab" role="tab" data-tab="today">Today</button>
-  <button class="tab" role="tab" data-tab="talk">Talk</button>
-  <button class="tab" role="tab" data-tab="practice">Practice</button>
-  <button class="tab" role="tab" data-tab="check">Check-up</button>
-  <button class="tab" role="tab" data-tab="progress">Progress</button>
-</div></nav>
 <main>
   <section class="view" id="v-today" hidden>
     <div class="notice needKey" hidden>
@@ -288,17 +374,19 @@ h2{font-size:clamp(26px,6.6vw,36px);font-weight:800}
       <p class="lbl" id="dMeta"></p>
       <h2 id="dTitle"></h2>
       <p class="badge" id="dDone" hidden>Done for today</p>
-      <p class="sub2">Ideas to cover</p>
       <ul id="dHints"></ul>
-      <ol class="plan" aria-label="Today's plan">
-        <li id="st0" hidden><span class="num" aria-hidden="true">1</span><div><h4>Say it again</h4><p class="note" id="revTxt"></p><div class="row"><button class="btn" data-act="review" id="revBtn">Start the review</button></div></div></li>
-        <li id="st1"><span class="num" aria-hidden="true">1</span><div><h4>Accent warm-up</h4><p class="note" id="warmTxt"></p><div class="row"><button class="btn" data-act="warm" id="warmBtn">Start the warm-up</button></div></div></li>
-        <li id="st2"><span class="num" aria-hidden="true">2</span><div><h4>Native phrases</h4><p class="note" id="phrTxt"></p><div id="phrBox"></div></div></li>
-        <li id="st3"><span class="num" aria-hidden="true">3</span><div><h4>Speak</h4><p class="note">Starters to try (tap to hear):</p><div class="chips" id="dPhr" style="margin-top:8px"></div>
-          <div class="row"><button class="btn red" data-act="dTalk">Talk it through with the coach</button><button class="btn" data-act="dSolo">Speak on my own</button></div></div></li>
-      </ol>
-      <div class="row" style="margin-top:6px;justify-content:space-between"><button class="link" data-act="dOther">Give me a different topic</button><button class="link" data-act="dBack" id="dBack" hidden>Back to today's topic</button></div>
+      <div class="cuefoot"><button class="link" data-act="dOther">Different topic</button><button class="link" data-act="dBack" id="dBack" hidden>Back to today's topic</button></div>
     </article>
+    <div class="planhead"><h3>Today's plan</h3><p id="dCount"></p></div>
+    <div class="pbar" aria-hidden="true"><i id="dProg"></i></div>
+    <ol class="plan" aria-label="Today's plan">
+      <li id="st0" hidden><button class="prow" data-act="review"><span class="num" aria-hidden="true">1</span><span class="ptxt"><b>Say it again</b><span class="note" id="revTxt"></span></span><span class="go"><span id="revBtn">Start</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button></li>
+      <li id="st1"><button class="prow" data-act="warm"><span class="num" aria-hidden="true">1</span><span class="ptxt"><b>Accent warm-up</b><span class="note" id="warmTxt"></span></span><span class="go"><span id="warmBtn">Start</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button></li>
+      <li id="st2"><button class="prow" data-act="phrRow"><span class="num" aria-hidden="true">2</span><span class="ptxt"><b>Native phrases</b><span class="note" id="phrTxt"></span></span><span class="go"><span id="phrBtn">Show</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button><div id="phrBox"></div></li>
+      <li id="st3"><div class="pbox"><div class="phead"><span class="num" aria-hidden="true">3</span><span class="ptxt"><b>Speak about the topic</b><span class="note">Talk with the coach, or on your own. Starters (tap to hear):</span></span></div>
+        <div class="chips" id="dPhr"></div>
+        <div class="row"><button class="btn red" data-act="dTalk">Talk with the coach</button><button class="btn" data-act="dSolo">Speak on my own</button></div></div></li>
+    </ol>
     <div class="solo" id="solo" hidden>
       <h3>Speak on my own</h3>
       <div class="timer">
@@ -312,10 +400,10 @@ h2{font-size:clamp(26px,6.6vw,36px);font-weight:800}
       </div>
       <div id="report"></div>
     </div>
-    <div class="card">
-      <h3>This week's topics</h3>
+    <details class="card fold">
+      <summary><h3>This week's topics</h3><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
       <ul class="hist" id="week"></ul>
-    </div>
+    </details>
   </section>
 
   <section class="view" id="v-talk" hidden>
@@ -338,8 +426,8 @@ h2{font-size:clamp(26px,6.6vw,36px);font-weight:800}
       <p><b>One-time setup:</b> add your free Gemini key so the lab can hear you.</p>
       <button class="btn red" data-act="goSetup">Set it up</button>
     </div>
-    <div class="lsel"><label>Lesson<select id="lesson"></select></label></div>
-    <div class="tipc"><h3 id="lsName"></h3><p id="lsTip"></p></div>
+    <div class="lpick"><select id="lesson" aria-label="Lesson"></select><button class="btn" data-act="gen" id="genBtn">New sentences</button></div>
+    <details class="tipc fold" id="tipBox"><summary><span id="lsName"></span><span class="more">How to<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></summary><p id="lsTip"></p></details>
     <div id="mineBox" hidden>
       <label class="lbl" for="mineIn" style="display:block;margin-top:12px">Add a sentence you want to say well (type it, or use the keyboard's microphone)</label>
       <textarea id="mineIn" rows="2" placeholder="e.g. Could I get a large coffee to go?"></textarea>
@@ -355,22 +443,23 @@ h2{font-size:clamp(26px,6.6vw,36px);font-weight:800}
       <button class="link" data-act="mk" id="mkBtn" hidden></button>
       <div id="mkOut"></div>
       <div class="row"><button class="btn" id="play" data-act="play"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>Listen</button><button class="btn" id="slow" data-act="slow">Slowly</button></div>
-      <div class="speak">
-        <button class="micbig" id="mic" data-act="mic" aria-label="Tap, then say the sentence"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-        <div class="meter" id="meter" aria-hidden="true" hidden></div>
-        <p class="miclbl" id="micTxt">Tap, then say it</p>
-      </div>
     </div>
     <div id="result" aria-live="polite"></div>
-    <div class="row"><button class="btn" data-act="prev">Previous</button><button class="btn" data-act="next">Next sentence</button><button class="btn" data-act="gen" id="genBtn">New sentences</button></div>
+    <div class="dock">
+      <button class="dnav" data-act="prev" aria-label="Previous sentence"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg><span>Back</span></button>
+      <div class="dmic"><button class="micbig" id="mic" data-act="mic" aria-label="Tap, then say the sentence"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><div class="dlbl"><p class="miclbl" id="micTxt">Tap, then say it</p><div class="meter" id="meter" aria-hidden="true" hidden></div></div></div>
+      <button class="dnav" data-act="next" aria-label="Next sentence"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg><span>Next</span></button>
+    </div>
   </section>
 
   <section class="view" id="v-check" hidden>
+    <button class="link back" data-tab="progress"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Progress</button>
     <div id="ckBody"></div>
     <div class="card" id="ckHist"></div>
   </section>
 
   <section class="view" id="v-progress" hidden>
+    <div id="ckEntry"></div>
     <div class="stats" id="stats"></div>
     <div class="card">
       <h3>Your hardest sounds</h3>
@@ -442,9 +531,15 @@ h2{font-size:clamp(26px,6.6vw,36px);font-weight:800}
     </div>
   </section>
 </main>
+<nav class="tabs" aria-label="Sections"><div class="in" role="tablist">
+  <button class="tab" role="tab" data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3M16 3v3"/><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8.5 14.5l2.2 2.2 4.8-4.8"/></svg><span>Today</span></button>
+  <button class="tab" role="tab" data-tab="talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8 8 0 0 1-11.9 7L3.5 20.5 5 15.6A8 8 0 1 1 20.5 12z"/></svg><span>Talk</span></button>
+  <button class="tab" role="tab" data-tab="practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Practice</span></button>
+  <button class="tab" role="tab" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Progress</span></button>
+</div></nav>
 <div id="toast" role="status"></div>
-<script src="lessons.js"></script>
-<script src="topics.js"></script>
-<script src="app.js"></script>
+<script src="lessons.js?v=4"></script>
+<script src="topics.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

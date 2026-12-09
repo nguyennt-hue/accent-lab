@@ -433,7 +433,7 @@ function renderProgress(){const t=S.days[dayKey()]||{n:0,sum:0};let n7=0,s7=0;fo
   const H=hardList();$('#drillBtn').hidden=!H.length;
   $('#hard').innerHTML=H.length?H.map(([p,n])=>`<button class="chip" data-ph="${esc(p)}"><span class="ipa">/${esc(p)}/</span> <small>${PH[p]?'as in '+esc(PH[p][0].replace(/^[^ ]+ in /,''))+' · ':''}${n}×</small></button>`).join(''):'<p class="mute" style="font-size:15px">Practice a few sentences and the sounds you miss most will show up here.</p>';
   $('#hardTip').innerHTML='';
-  renderNotes();
+  renderNotes();renderCkEntry();
   $('#recent').innerHTML=S.att.length?S.att.slice(0,15).map(a=>`<li><b style="font-weight:600">${esc(a.t)}</b><span>${a.s} · ${new Date(a.at).toLocaleDateString('en',{month:'short',day:'numeric'})}</span></li>`).join(''):'<li class="mute">No tries yet.</li>';
   const c=S.cnt.day===ptDay()?S.cnt:{n:0,by:{}},u=S.use[monthKey()]||{req:0},d=ptDay();
   const ex=Object.entries(S.ex).filter(([,v])=>v===d).map(([m])=>m);
@@ -627,23 +627,28 @@ function renderDay(){const tid=topicFor(),tp=TOP[shownId],isToday=shownId===tid;
   $('#dPhr').innerHTML=arr(PHR[tp.k]).map(x=>`<button class="chip" data-say="${esc(x.replace(/…/g,' ').replace(/\s+([,?.])/g,'$1').trim())}">${esc(x)}</button>`).join('');
   const d=obj(S.daily[dayKey()]),w=+d.w||0,p=+d.p||0,wl=lessonById(warmFor()),ph=arr(S.phr['t'+shownId]);
   $('#warmTxt').innerHTML=wl?`<b>${esc(wl.name)}</b> · <span class="snd">${snd(wl.ex)}</span><br>${w>=3?'Done. Nice!':w?`${w} of 3 sentences done.`:'Say 3 sentences out loud. About two minutes.'}`:'';
-  $('#warmBtn').textContent=w>=3?'Practice more':w?'Keep going':'Start the warm-up';
+  $('#warmBtn').textContent=w>=3?'More':w?'Continue':'Start';
   $('#phrTxt').textContent=!ph.length?'Five things an American would really say about this topic.':isToday?(p>=3?'Done. Nice!':`Say 3 of them out loud${p?` (${p} done so far)`:''}.`):'Say a few of them out loud.';
+  $('#phrBtn').textContent=phrBusy?'Finding…':!ph.length?'Show':isToday&&p>=3?'More':p?'Continue':'Practice';
   const due=dueNotes().length,rv=+d.r||0,hasN=S.notes.length>0,revDone=!due||rv>=5,off=hasN?1:0,left=Math.min(due,5-rv);
   $('#st0').hidden=!hasN;
   $('#revTxt').textContent=!due&&!rv?'Nothing to review today. Your newest fixes come back tomorrow.':revDone?`Done. Nice!${due?` ${due} more ${due===1?'is':'are'} waiting if you want extra practice.`:''}`:`${left===1?'1 saved fix is':left+' saved fixes are'} ready${rv?` (${rv} done today)`:''}. Say ${left===1?'it':'each one'} the way an American would.`;
-  $('#revBtn').hidden=!due;$('#revBtn').textContent=revDone?'Practice more':rv?'Keep going':'Start the review';
+  $('#revBtn').textContent=!due?(rv?'Done':'Later'):revDone?'More':rv?'Continue':'Start';
   stepMark('#st0',1,revDone);stepMark('#st1',1+off,w>=3);stepMark('#st2',2+off,isToday&&p>=3);stepMark('#st3',3+off,isToday&&!!d.done);renderPhr();
+  planMark([['#st0',revDone,hasN],['#st1',w>=3,true],['#st2',isToday&&p>=3,true],['#st3',isToday&&!!d.done,true]]);
   const rows=[];for(let i=0;i<7;i++){const dd=new Date();dd.setDate(dd.getDate()-i);const id=topicFor(dd),done=obj(S.daily[dayKey(dd)]).done;
     const lab=i===0?'Today':i===1?'Yesterday':dd.toLocaleDateString('en',{weekday:'long'});
     rows.push(`<li style="padding:0;display:block"><button class="wk" data-topic="${id}" data-lab="${esc(i===0?'':'From '+lab)}"><b>${esc(TOP[id].t)}</b><span>${esc(lab)} · ${esc(BANK[TOP[id].c][0])}${done?' · <span class="ok">done</span>':''}</span></button></li>`)}
   $('#week').innerHTML=rows.join('')}
 function stepMark(sel,n,on){const li=$(sel);li.classList.toggle('done',on);li.querySelector('.num').textContent=on?'✓':n}
+/* the checklist: how many steps are done, and which one is next */
+function planMark(L){L=L.filter(x=>x[2]);const nd=L.filter(x=>x[1]).length;
+  $('#dCount').textContent=nd===L.length?'All done. Nice work!':`${nd} of ${L.length} done`;$('#dProg').style.width=(L.length?nd/L.length*100:0)+'%';
+  $$('.plan>li').forEach(li=>li.classList.remove('next'));const nx=L.find(x=>!x[1]);if(nx)$(nx[0]).classList.add('next')}
 let phrBusy=false;
 function renderPhr(){const ph=arr(S.phr['t'+shownId]).map(obj).filter(x=>x.t),B=$('#phrBox');
-  if(phrBusy){B.innerHTML='<p class="note" style="margin-top:10px">Finding phrases…</p>';return}
-  if(!ph.length){B.innerHTML='<div class="row"><button class="btn" data-act="phr">Show phrases</button></div>';return}
-  B.innerHTML=`<ul class="plist">${ph.map(x=>`<li><p><b>${esc(x.t)}</b> <button class="spk sm" data-say="${esc(x.t)}" aria-label="Play this phrase">${SPK}</button></p>${x.s?`<p class="snd">${snd(x.s)}</p>`:''}${x.use?`<small>${esc(x.use)}</small>`:''}</li>`).join('')}</ul><div class="row"><button class="btn red" data-act="phrGo">Practice them out loud</button></div>`}
+  if(phrBusy||!ph.length){B.innerHTML='';return}
+  B.innerHTML=`<ul class="plist">${ph.map(x=>`<li><p><b>${esc(x.t)}</b> <button class="spk sm" data-say="${esc(x.t)}" aria-label="Play this phrase">${SPK}</button></p>${x.s?`<p class="snd">${snd(x.s)}</p>`:''}${x.use?`<small>${esc(x.use)}</small>`:''}</li>`).join('')}</ul>`}
 const TS_SCHEMA={type:'ARRAY',items:{type:'OBJECT',properties:{t:STR,s:STR},required:['t','s'],propertyOrdering:['t','s']}};
 async function getPhr(){if(!hasKey()){needSetup();return}if(phrBusy)return;const id=shownId,tp=TOP[id];phrBusy=true;renderPhr();
   try{const r=await gjson(`A learner of English (level: ${lvl()}) who wants to sound like an American is about to talk about this topic: "${tp.t}" (${KN[tp.k]}).
@@ -833,6 +838,12 @@ function renderNotes(){
   $('#noteMore').textContent=S.notes.length>60?`Showing the newest 60 of ${S.notes.length}.`:'';
   $('#shist').innerHTML=S.hist.length?S.hist.slice(0,15).map(h=>`<li><b style="font-weight:600">${esc(h.topic)}</b><span>${esc(h.level||'')}${h.avg?` · ${esc(h.avg)}/10`:''} · ${new Date(h.at).toLocaleDateString('en',{month:'short',day:'numeric'})}</span></li>`).join(''):'<li class="mute">When you speak on your own about a topic, your scores are listed here.</li>'}
 
+function renderCkEntry(){const l=lastCk(),due=ckDue(),E=$('#ckEntry');
+  const [txt,btn,red]=S.chk?['<b>Check-up:</b> you started one. Finish it when you have three minutes.','Finish it',1]
+    :!l?['<b>Check-up:</b> take your first one to set your starting point. About 5 minutes.','Start',1]
+    :due?['<b>Check-up time!</b> It’s been two weeks. See how much you’ve improved.','Start',1]
+    :[`<b>Check-up:</b> your last score was <b>${l.total??'–'}</b> on ${fmtD(l.at)}. The next one is on ${fmtD(ckDueAt())}.`,'See results',0];
+  E.innerHTML=`<div class="ckentry${red?' due':''}"><p>${txt}</p><button class="btn${red?' red':''}" data-act="goCheck">${btn}</button></div>`}
 /* ---------- setup ---------- */
 const rateTxt=r=>(+r).toFixed(2).replace(/0$/,'')+'×';
 function fillSetup(){$('#lvlIn').value=S.lvl;$('#langIn').value=S.lang;$('#autoIn').checked=!!S.auto;$('#keyIn').value=KEY.key;$('#l1In').value=S.l1||'';$('#rateIn').value=S.rate;$('#rateOut').textContent=rateTxt(S.rate);$('#sndIn').checked=!!S.snd;
@@ -856,7 +867,7 @@ const renderNeed=()=>{$$('.needKey').forEach(e=>e.hidden=hasKey());
 /* ---------- routing ---------- */
 const VIEWS=['today','talk','practice','check','progress','setup'];let curView='';
 const vname=v=>VIEWS.includes(v)?v:'today';
-function go(v){v=vname(v);if(R&&!R.stopped)stopRec('hidden');curView=v;stopPlay();$$('.view').forEach(s=>s.hidden=s.id!=='v-'+v);$$('.tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===v)));
+function go(v){v=vname(v);if(R&&!R.stopped)stopRec('hidden');curView=v;stopPlay();$$('.view').forEach(s=>s.hidden=s.id!=='v-'+v);const tv=v==='check'?'progress':v;$$('.tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tv)));
   if(v==='progress')renderProgress();if(v==='check')renderCheck();if(v==='setup')fillSetup();if(v==='practice'){renderSets();renderCard();renderNeed()}if(v==='today'){renderDay();renderNeed()}
   if(v==='talk'){renderChips();renderLog();setTalkMic(tBusy?'busy':'idle');renderNeed();if(T.turns.length>2){scrollEnd();return}}window.scrollTo({top:0})}
 function show(v){go(v);if(location.hash!=='#'+curView)location.hash=curView}
@@ -870,7 +881,7 @@ const ACT={mic:micClick,mic2:()=>{micClick()},play:()=>{const x=cur();if(x)speak
   prev:()=>step(-1),next:()=>step(1),goSetup:()=>show('setup'),saveKey,drill:()=>makeDrill($('#drillBtn')),
   goCheck:()=>show('check'),ckMic,ckStart:()=>{if(!hasKey()){needSetup();return}S.chk={at:Date.now(),i:0,res:[]};ckMsg=null;ckLast=null;save();renderCheck();window.scrollTo({top:0})},
   ckLater:()=>{if(R&&!R.stopped)stopRec('hidden');toast('Saved. Come back to finish it any time.');show('today')},ckClose:()=>{ckLast=null;renderCheck();window.scrollTo({top:0})},
-  start:startTalk,talkMic,retry:retryTurn,restart:restartTalk,soloMic,shadowModel,phr:getPhr,phrGo:()=>startSet('phr'),review:startReview,warm:()=>startSet(warmFor()),mk,
+  start:startTalk,talkMic,retry:retryTurn,restart:restartTalk,soloMic,shadowModel,phr:getPhr,phrGo:()=>startSet('phr'),phrRow:()=>{if(arr(S.phr['t'+shownId]).length)startSet('phr');else getPhr()},review:startReview,warm:()=>startSet(warmFor()),mk,
   dTalk:()=>{if(!hasKey()){needSetup();return}restartTalk();T.sc='daily';T.di=shownId;T.turns=[{r:'p',text:opener(shownId)}];saveTalk();show('talk');speakLast()},
   dSolo:()=>{const p=$('#solo');p.hidden=false;p.scrollIntoView({behavior:'smooth',block:'start'})},
   dOther:()=>{let id;do{id=Math.floor(Math.random()*TOP.length)}while(id===shownId||id===topicFor());showTopic(id,'Extra topic')},
