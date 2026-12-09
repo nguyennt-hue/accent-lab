@@ -14,9 +14,9 @@ const ptDay=()=>{try{return new Date().toLocaleDateString('en-CA',{timeZone:'Ame
 const SPK='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 
 /* ---------- saved data (this phone only) ---------- */
-const DEF=()=>({voice:'',rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{}});
+const DEF=()=>({voice:'',rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:''});
 let S=DEF();
-try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos)}}catch(e){}
+try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||'')}}catch(e){}
 const save=()=>{try{localStorage.setItem('al-state',JSON.stringify(S))}catch(e){toast('This phone’s storage is full.')}};
 let KEY={key:''};try{const k=obj(JSON.parse(localStorage.getItem('al-key')));if(typeof k.key==='string')KEY={key:k.key}}catch(e){}
 const hasKey=()=>!!KEY.key;
@@ -24,13 +24,15 @@ const hasKey=()=>!!KEY.key;
 const n1=x=>Array.isArray(x)?{t:String(x[0]||''),s:String(x[1]||'')}:typeof x==='string'?{t:x,s:''}:{t:String(obj(x).t||''),s:String(obj(x).s||'')};
 const LESSONS=arr(window.LESSONS).map(l=>({...l,s:arr(l.s).map(n1)}));
 const GROUPS=arr(window.GROUPS).length?window.GROUPS:[['y','Your sentences']];
-const WARM=['flapt','rhythm','r','linking','tune','reduce','vowels','stress','small','th','groups','contr','quiett','rl','phrase','ed','vw','work'];
+const WARM=['flapt','final','rhythm','r','linking','sends','tune','reduce','vowels','stress','clusters','small','th','groups','contr','quiett','rl','phrase','ed','vw','work'];
 const dnum=d=>Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5);
 const warmFor=(d=new Date())=>WARM[(dnum(d)+3)%WARM.length];
 function allSets(){const L=[...LESSONS];
   L.push({id:'mine',g:'y',name:'My sentences',tip:'Your own sentences: things you say at work, your self-introduction, anything you want to say well.',s:S.mine.map(t=>({t,s:''}))});
   const tw=Object.entries(S.wd).filter(([,v])=>arr(v)[1]>=1&&v[0]/v[1]<75).sort((a,b)=>a[1][0]/a[1][1]-b[1][0]/b[1][1]).slice(0,12).map(([w])=>({t:w,s:''}));
   if(tw.length)L.push({id:'tricky',g:'y',name:'My tricky words',tip:'The single words that scored lowest for you. Say each one slowly first, then at normal speed.',s:tw});
+  const dr=S.drill.map(n1).filter(x=>x.t);
+  if(dr.length)L.push({id:'drill',g:'y',name:'My hardest sounds',tip:`Sentences Gemini wrote for the sounds you miss most${S.drillFor?`: ${S.drillFor}`:''}. Make a new set any time in Progress.`,s:dr});
   return L}
 let setId=S.pos.set||warmFor(),idx=+S.pos.i||0;
 const curSet=()=>{const L=allSets();return L.find(x=>x.id===setId)||L.find(x=>x.id===warmFor())||L[0]};
@@ -52,7 +54,7 @@ const PH={'θ':['th in think','Put the tip of your tongue between your teeth and
 'oʊ':['o in go','Start at “o”, then round your lips toward “oo”.'],'ʊ':['oo in book','Short, with relaxed lips.'],'u':['oo in food','Round your lips and make it long.'],'ʌ':['u in cup','Short and relaxed, mouth a little open.'],
 'ə':['a in about','Very short and weak: “uh”. Most unstressed syllables use this sound.'],'ɝ':['er in her','Pull your tongue back and round your lips a little. One sound, no vowel before it.'],'ɚ':['er in water','A short, weak “er” with your tongue pulled back.'],
 'aɪ':['i in time','Start at “ah” and glide to “ee”.'],'aʊ':['ow in now','Start at “ah” and glide to “oo”.'],'ɔɪ':['oy in boy','Start at “aw” and glide to “ee”.']};
-const PH_LESSON={'θ':'th','ð':'th','ɹ':'r','r':'r','ɝ':'r','ɚ':'r','l':'rl','v':'vw','w':'vw','æ':'vowels','ɛ':'vowels','ɪ':'vowels','i':'vowels','ʊ':'vowels','u':'vowels','ɑ':'vowels','ʌ':'vowels','t':'flapt','ɾ':'flapt','ʔ':'quiett','d':'ed'};
+const PH_LESSON={'θ':'th','ð':'th','ɹ':'r','r':'r','ɝ':'r','ɚ':'r','l':'rl','v':'vw','w':'vw','æ':'vowels','ɛ':'vowels','ɪ':'vowels','i':'vowels','ʊ':'vowels','u':'vowels','ɑ':'vowels','ʌ':'vowels','t':'flapt','ɾ':'flapt','ʔ':'quiett','d':'ed','k':'final','s':'sends','z':'sends'};
 const phName=p=>PH[p]?PH[p][0]:'';
 
 
@@ -398,7 +400,7 @@ function renderHead(){const d=S.days[dayKey()],avg=d&&d.n?Math.round(d.sum/d.n):
 function streak(){let n=0;const d=new Date();if(!(S.days[dayKey(d)]||{}).n)d.setDate(d.getDate()-1);while((S.days[dayKey(d)]||{}).n){n++;d.setDate(d.getDate()-1)}return n}
 function renderProgress(){const t=S.days[dayKey()]||{n:0,sum:0};let n7=0,s7=0;for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);const v=S.days[dayKey(d)];if(v){n7+=v.n;s7+=v.sum}}
   $('#stats').innerHTML=[[t.n,'tries today'],[t.n?Math.round(t.sum/t.n):'–','today’s average'],[n7?Math.round(s7/n7):'–','7-day average'],[streak(),'day streak']].map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
-  const H=Object.entries(S.snds).filter(([,v])=>arr(v)[0]>=2).map(([p,v])=>[p,v[0],Math.round(v[1]/v[0])]).sort((a,b)=>b[1]-a[1]||a[2]-b[2]).slice(0,10);
+  const H=hardList();$('#drillBtn').hidden=!H.length;
   $('#hard').innerHTML=H.length?H.map(([p,n])=>`<button class="chip" data-ph="${esc(p)}"><span class="ipa">/${esc(p)}/</span> <small>${PH[p]?'as in '+esc(PH[p][0].replace(/^[^ ]+ in /,''))+' · ':''}${n}×</small></button>`).join(''):'<p class="mute" style="font-size:15px">Practice a few sentences and the sounds you miss most will show up here.</p>';
   $('#hardTip').innerHTML='';
   $('#recent').innerHTML=S.att.length?S.att.slice(0,15).map(a=>`<li><b style="font-weight:600">${esc(a.t)}</b><span>${a.s} · ${new Date(a.at).toLocaleDateString('en',{month:'short',day:'numeric'})}</span></li>`).join(''):'<li class="mute">No tries yet.</li>';
@@ -408,6 +410,23 @@ function renderProgress(){const t=S.days[dayKey()]||{n:0,sum:0};let n7=0,s7=0;fo
     (Object.keys(c.by||{}).length?`<p class="mute" style="font-size:14px">Today by model: ${Object.entries(c.by).map(([m,n])=>`${esc(m)} ${n}${ex.includes(m)?' (limit reached)':''}`).join(' · ')}</p>`:'')}
 function phTip(p){const P=PH[p],ls=PH_LESSON[p],L=ls&&LESSONS.find(l=>l.id===ls);$$('#hard .chip').forEach(b=>b.classList.toggle('sel',b.dataset.ph===p));
   $('#hardTip').innerHTML=`<ul class="tips"><li><b class="ipa">/${esc(p)}/</b>${P?` as in <b>${esc(P[0].replace(/^[^ ]+ in /,''))}</b>: ${esc(P[1])}`:': listen slowly and copy this sound.'}${L?`<div class="row" style="margin-top:8px"><button class="btn red" data-go="${esc(L.id)}">Practice: ${esc(L.name)}</button></div>`:''}</li></ul>`}
+
+/* the sounds Gemini flagged most: [sound, times flagged, average score] */
+const hardList=()=>Object.entries(S.snds).filter(([,v])=>arr(v)[0]>=2).map(([p,v])=>[p,v[0],Math.round(v[1]/v[0])]).sort((a,b)=>b[1]-a[1]||a[2]-b[2]).slice(0,10);
+/* Gemini writes 8 sentences packed with your 3 hardest sounds */
+async function makeDrill(btn){if(!hasKey()){needSetup();return}
+  const top=hardList().slice(0,3);if(!top.length){toast('Practice a few sentences first, so the lab knows your hard sounds.');return}
+  const list=top.map(([p])=>`/${p}/${PH[p]?` (${PH[p][0]})`:''}`).join(', '),l1=String(S.l1||'').replace(/[^\p{L} ,()-]/gu,'').trim().slice(0,40);
+  btn.disabled=true;btn.textContent='Gemini is writing…';
+  try{const{j}=await generate({contents:[{role:'user',parts:[{text:`Write 8 different natural sentences for an English learner${l1?` whose first language is ${l1}`:''} to say out loud with an American accent. Pack them with these sounds the learner finds hard: ${list}. Each sentence 4 to 12 words, everyday spoken American English, numbers written as words, no names.
+For each sentence, "s" is the sounds-like spelling of how a relaxed American says it: the stressed syllables of the important words in CAPITALS (only the stressed syllable, e.g. buh-NAN-uh), everything else lowercase; ‿ between words that run together; weak words respelled (tuh for "to", fer for "for", 'n for "and", uh for "of"); the flap T written as D (WAH-der); | between thought groups; end with ↗ if the voice goes up or ↘ if it goes down. Example: "Can I get a bottle of water?" → "kuh-nai GED‿uh BAH-dl‿uh WAH-der ↗".`}]}],
+      generationConfig:{responseMimeType:'application/json',responseSchema:{type:'ARRAY',items:{type:'OBJECT',properties:{t:STR,s:STR},required:['t','s'],propertyOrdering:['t','s']}}}});
+    const t=answerText(j);let L=null;try{L=JSON.parse(t)}catch(e){const m=t.match(/\[[\s\S]*\]/);try{L=m?JSON.parse(m[0]):null}catch(x){}}
+    L=arr(L).map(n1).map(x=>({t:x.t.trim(),s:x.s.trim()})).filter(x=>x.t.split(/\s+/).length>=3).slice(0,10);
+    if(!L.length)throw{msg:'Gemini’s answer couldn’t be read. Try again.'};
+    S.drill=L;S.drillFor=top.map(([p])=>PH[p]?PH[p][0]:'/'+p+'/').join(', ');setId='drill';idx=0;save();show('practice');renderCard()}
+  catch(e){toast(gErr(e))}
+  finally{btn.disabled=false;btn.textContent='New sentences for these sounds'}}
 
 /* ---------- setup ---------- */
 const rateTxt=r=>(+r).toFixed(2).replace(/0$/,'')+'×';
@@ -439,7 +458,7 @@ window.addEventListener('hashchange',()=>{if(vname(location.hash.slice(1))!==cur
 $('#meter').innerHTML='<i></i>'.repeat(7);
 const ACT={mic:micClick,mic2:()=>{micClick()},play:()=>{const x=cur();if(x)speak(x.t,$('#play'))},slow:()=>{const x=cur();if(x)speak(x.t,$('#slow'),.75)},
   play2:()=>{const x=cur();if(x)speak(x.t,document.querySelector('[data-act="play2"]'))},mine:()=>playMine(document.querySelector('[data-act="mine"]')),
-  prev:()=>step(-1),next:()=>step(1),goSetup:()=>show('setup'),saveKey,
+  prev:()=>step(-1),next:()=>step(1),goSetup:()=>show('setup'),saveKey,drill:()=>makeDrill($('#drillBtn')),
   showKey:()=>{const k=$('#keyIn'),on=k.type==='password';k.type=on?'text':'password';$('#showKeyBtn').textContent=on?'Hide key':'Show key'},
   tryVoice:()=>speak('Hi! Can I get a bottle of water? I’m gonna practice my American accent today.',null),
   addMine:()=>{const v=$('#mineIn').value.trim().replace(/\s+/g,' ');if(!v)return;if(v.length>200){toast('Keep it under 200 characters.');return}
