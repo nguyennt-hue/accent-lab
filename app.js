@@ -14,9 +14,9 @@ const ptDay=()=>{try{return new Date().toLocaleDateString('en-CA',{timeZone:'Ame
 const SPK='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 
 /* ---------- saved data (this phone only) ---------- */
-const DEF=()=>({voice:'',rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:''});
+const DEF=()=>({voice:'',rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:'',checks:[],chk:null});
 let S=DEF();
-try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||'')}}catch(e){}
+try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||''),checks:arr(j.checks).filter(r=>r&&r.at).map(r=>({snds:{},tips:[],probs:[],...r})),chk:j.chk&&typeof j.chk==='object'&&Array.isArray(j.chk.res)?j.chk:null}}catch(e){}
 const save=()=>{try{localStorage.setItem('al-state',JSON.stringify(S))}catch(e){toast('This phone’s storage is full.')}};
 let KEY={key:''};try{const k=obj(JSON.parse(localStorage.getItem('al-key')));if(typeof k.key==='string')KEY={key:k.key}}catch(e){}
 const hasKey=()=>!!KEY.key;
@@ -156,11 +156,29 @@ function userText(x){const l1=String(S.l1||'').replace(/[^\p{L} ,()-]/gu,'').tri
 "${x.t}"
 ${x.s?`A native General American speaker would say it like this (CAPITALS = stressed syllable, ‿ = words linked together, | = short pause, ↗ or ↘ = voice goes up or down at the end): ${x.s}
 `:''}Listen carefully and judge how close the recording is to a native General American speaker saying this sentence naturally. Answer in JSON.`}
-async function assess(x,b64){const{j,model}=await generate({systemInstruction:{parts:[{text:SYS}]},
+/* gc: extra generation settings, e.g. temperature 0 so the check-up is scored as consistently as possible */
+async function assess(x,b64,gc){const{j,model}=await generate({systemInstruction:{parts:[{text:SYS}]},
   contents:[{role:'user',parts:[{text:userText(x)},{inline_data:{mime_type:'audio/wav',data:b64}}]}],
-  generationConfig:{responseMimeType:'application/json',responseSchema:SCHEMA}});
-  const t=answerText(j);let o=null;try{o=JSON.parse(t)}catch(e){const m=t.match(/\{[\s\S]*\}/);try{o=m?JSON.parse(m[0]):null}catch(x){}}
-  if(!o)throw{msg:'Gemini’s answer couldn’t be read. Try again.'};return{o,model}}
+  generationConfig:{responseMimeType:'application/json',responseSchema:SCHEMA,...(gc||{})}});
+  return{o:readObj(answerText(j)),model}}
+function readObj(t){let o=null;try{o=JSON.parse(t)}catch(e){const m=t.match(/\{[\s\S]*\}/);try{o=m?JSON.parse(m[0]):null}catch(x){}}
+  if(!o)throw{msg:'Gemini’s answer couldn’t be read. Try again.'};return o}
+/* the check-up's one-minute talk: free speech, no target sentence */
+const SYS_TALK=`You are an expert American English pronunciation coach and phonetician. You listen to a learner speaking freely for about a minute and judge how close they sound to a native General American speaker. Be honest, consistent and specific, in simple English.
+Rules:
+1. Write in "heard" exactly what you hear. If there is no clear speech, set "speech" to "none"; otherwise "ok".
+2. Natural American connected speech is CORRECT, not a mistake: flap t, linking, weak forms, contractions, and reductions like gonna and wanna.
+3. Scores are 0-100: 90-100 = sounds native; 75-89 = clear with a light accent; 60-74 = understandable with a clear accent; below 60 = hard to understand. "sounds" = accuracy of the individual sounds; "flow" = smooth pace with no broken pauses or restarts; "melody" = word stress, sentence stress, rhythm and intonation; "natural" = word choice and phrasing like everyday American English; "overall" = how native it sounds overall, pronunciation first.
+4. "problems": the sound mistakes you actually heard, most frequent first, at most 8. "target" = the General American sound in IPA (use only these symbols: ${IPA_LIST}); "said" = the IPA sound you heard instead ("" if it was dropped); "word" = one word where it happened; "times" = how many times you heard this mistake; "tip" = one practical instruction under 14 words. Never invent mistakes.
+5. "top_tips": the 1 to 3 changes that would help most, most important first, each under 20 words.`;
+const TALK_SCHEMA={type:'OBJECT',properties:{speech:{type:'STRING',enum:['ok','none']},heard:STR,sounds:INT,flow:INT,melody:INT,natural:INT,overall:INT,
+  problems:{type:'ARRAY',items:{type:'OBJECT',properties:{target:STR,said:STR,word:STR,times:INT,tip:STR},required:['target','said','word','times','tip'],propertyOrdering:['target','said','word','times','tip']}},top_tips:{type:'ARRAY',items:STR}},
+  required:['speech','heard','sounds','flow','melody','natural','overall','problems','top_tips'],propertyOrdering:['speech','heard','sounds','flow','melody','natural','overall','problems','top_tips']};
+async function assessTalk(b64,question){const l1=String(S.l1||'').replace(/[^\p{L} ,()-]/gu,'').trim().slice(0,40);
+  const{j,model}=await generate({systemInstruction:{parts:[{text:SYS_TALK}]},
+    contents:[{role:'user',parts:[{text:`The learner${l1?` (their first language is ${l1})`:''} was asked: "${question}" This recording is their answer. Listen to all of it and answer in JSON.`},{inline_data:{mime_type:'audio/wav',data:b64}}]}],
+    generationConfig:{responseMimeType:'application/json',responseSchema:TALK_SCHEMA,temperature:0}});
+  return{o:readObj(answerText(j)),model}}
 
 /* ---------- audio out: the iPhone's own American voices ---------- */
 let AC=null;
@@ -199,9 +217,9 @@ function b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCo
 /* cut the silence before and after you speak (keeps a little margin) */
 function trim(x,sr){const fr=Math.round(sr*.02),n=Math.floor(x.length/fr);if(n<5)return x;const db=new Float32Array(n);let pk=-120;
   for(let i=0;i<n;i++){let s=0;for(let k=i*fr;k<(i+1)*fr;k++)s+=x[k]*x[k];db[i]=10*Math.log10(s/fr+1e-12);if(db[i]>pk)pk=db[i]}
-  const sorted=[...db].sort((a,b)=>a-b),floor=sorted[Math.floor(n*.1)],th=Math.max(floor+12,pk-35);let a=0,b=n-1;while(a<n&&db[a]<th)a++;while(b>a&&db[b]<th)b--;
+  const sorted=[...db].sort((a,b)=>a-b),floor=sorted[Math.floor(n*.1)],th=Math.max(floor+12,pk-35);let a=0,b=n-1;while(a<n&&db[a]<th)a++;if(a>=n)return x;while(b>a&&db[b]<th)b--;
   const m=Math.round(.3/.02);return x.subarray(Math.max(0,a-m)*fr,Math.min(n,b+1+m)*fr)}
-function meter(db){const m=$('#meter');const lv=clamp((db+60)/45,0,1);[...m.children].forEach((b,i)=>{const k=1-Math.abs(i-3)/4;b.style.height=(4+22*lv*k*(.7+.3*Math.random())).toFixed(0)+'px'})}
+function meter(db,sel){const m=$(sel||'#meter');if(!m)return;const lv=clamp((db+60)/45,0,1);[...m.children].forEach((b,i)=>{const k=1-Math.abs(i-3)/4;b.style.height=(4+22*lv*k*(.7+.3*Math.random())).toFixed(0)+'px'})}
 function setMic(state){const b=$('#mic'),t=$('#micTxt');b.classList.toggle('on',state==='rec');b.disabled=state==='scoring'||!cur();$('#meter').hidden=state!=='rec';
   t.textContent=state==='rec'?'Listening… it stops when you finish':state==='scoring'?'Gemini is listening to you…':'Tap, then say it';
   b.setAttribute('aria-label',state==='rec'?'Stop listening':'Tap, then say the sentence');$$('[data-act="mic2"]').forEach(x=>x.disabled=state!=='idle');lamp()}
@@ -210,23 +228,29 @@ async function micClick(){
   if(scoring)return;
   if(!hasKey()){needSetup();return}
   const x=cur();if(!x){toast('Add a sentence first.');return}
+  if(await startRec({x})){$('#result').innerHTML='';setMic('rec')}}
+/* open the microphone and record until you stop talking (o.quiet ms of silence), tap again, or o.max ms pass.
+   o.done(me,why) takes over when the recording ends; without it the practice card scores it. */
+async function startRec(o){
   stopPlay();const a=ac();a.resume().catch(()=>{});audioMode('play-and-record');
   let stream;
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})}
-  catch(e){audioMode('playback');toast(e&&e.name==='NotAllowedError'?'The microphone is blocked. In Safari, tap “aA” in the address bar → Website Settings → Microphone → Allow.':'Couldn’t open the microphone.');return}
+  catch(e){audioMode('playback');toast(e&&e.name==='NotAllowedError'?'The microphone is blocked. In Safari, tap “aA” in the address bar → Website Settings → Microphone → Allow.':'Couldn’t open the microphone.');return false}
   try{await a.resume()}catch(e){}
   const src=a.createMediaStreamSource(stream),sp=a.createScriptProcessor(4096,1,1),mute=a.createGain();mute.gain.value=0;src.connect(sp);sp.connect(mute);mute.connect(a.destination);
-  const me=R={x,stream,src,sp,mute,chunks:[],sr:a.sampleRate,t0:Date.now(),speech:false,quiet:0,floor:null,stopped:false};
+  const me=R={x:o.x,o,stream,src,sp,mute,chunks:[],sr:a.sampleRate,t0:Date.now(),speech:false,quiet:0,floor:null,stopped:false,
+    quietMs:o.quiet||1400,maxMs:o.max||25000,waitMs:o.wait||9000,meter:o.meter||'#meter'};
   sp.onaudioprocess=e=>{if(me.stopped)return;const d=new Float32Array(e.inputBuffer.getChannelData(0));me.chunks.push(d);vad(me,d)};
-  $('#result').innerHTML='';setMic('rec')}
-/* stop by itself about 1.4 s after you finish speaking */
-function vad(me,d){let s=0;for(let i=0;i<d.length;i++)s+=d[i]*d[i];const db=10*Math.log10(s/d.length+1e-12),ms=d.length/me.sr*1000;meter(db);
+  lamp();return true}
+/* stop by itself a moment after you finish speaking */
+function vad(me,d){let s=0;for(let i=0;i<d.length;i++)s+=d[i]*d[i];const db=10*Math.log10(s/d.length+1e-12),ms=d.length/me.sr*1000;meter(db,me.meter);
   me.floor=me.floor===null?db:Math.min(me.floor+.05,db);
-  if(db>Math.max(me.floor+15,-55)){me.speech=true;me.quiet=0}else if(me.speech){me.quiet+=ms;if(me.quiet>=1400)stopRec('quiet')}
-  const el=Date.now()-me.t0;if(el>25000)stopRec('max');else if(!me.speech&&el>9000)stopRec('none')}
+  if(db>Math.max(me.floor+15,-55)){me.speech=true;me.quiet=0}else if(me.speech){me.quiet+=ms;if(me.quiet>=me.quietMs)stopRec('quiet')}
+  const el=Date.now()-me.t0;if(el>me.maxMs)stopRec('max');else if(!me.speech&&el>me.waitMs)stopRec('none')}
 function stopRec(why){const me=R;if(!me||me.stopped)return;me.stopped=true;R=null;
   try{me.sp.disconnect();me.src.disconnect();me.mute.disconnect()}catch(e){}
   me.stream.getTracks().forEach(t=>t.stop());audioMode('playback');
+  if(me.o&&me.o.done){lamp();me.o.done(me,why);return}
   if(why==='hidden'){setMic('idle');return}
   if(!me.speech){setMic('idle');$('#result').innerHTML='<p class="err">I didn’t hear you. Tap the red button, then speak clearly, close to the phone.</p>';return}
   keep(me);scoreIt(me)}
@@ -428,6 +452,111 @@ For each sentence, "s" is the sounds-like spelling of how a relaxed American say
   catch(e){toast(gErr(e))}
   finally{btn.disabled=false;btn.textContent='New sentences for these sounds'}}
 
+/* ---------- check-up: the same test every two weeks, so the scores are fair to compare ---------- */
+/* never change these: every check-up must use exactly the same test */
+const CHECK=[
+["I think the weather will be better this weekend.","I THINK the WEH-ther‿ul be BED-er | this WEEK-end ↘"],
+["She works at a small coffee shop downtown.","she WERKS‿at‿uh SMALL KAH-fee SHAHP | down-TOWN ↘"],
+["My brother really likes rice and fried chicken.","my BRUH-ther REE-lee LIKES RICE | 'n FRIED CHIK-in ↘"],
+["We visited six cities in three months.","we VIZ-i-did SIKS SI-deez | in THREE MUNTHS ↘"],
+["Could you text me the address after the meeting?","kud-juh TEKST me thee AD-dres | af-ter the MEE-ding ↗"],
+["I'm going to call you later, okay?","I'm GON-na CALL‿ya LAY-der | oh-KAY ↗"],
+["The first step is the hardest part.","the FERST STEP | iz the HAR-dist PART ↘"],
+["He asked if we could sit in the front seat.","he ASKT‿if we-kud SIT‿in the FRUNT SEAT ↘"],
+["Do you want tea, coffee, or a glass of water?","dyuh-want TEA ↗ | KAH-fee ↗ | er‿uh GLASS‿uh WAH-der ↘"],
+["Honestly, I didn't expect it to be so good.","AH-nist-lee | I DID-'nt ik-SPEK-tit tuh-bee SO GOOD ↘"]];
+const TALK='Introduce yourself. Say who you are, what you do every day, and what you enjoy doing. Try to keep talking for about one minute.';
+const CK_DAYS=14,DAY=864e5;
+const MICSVG='<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const lastCk=()=>S.checks[S.checks.length-1]||null;
+const ckDueAt=()=>{const l=lastCk();return l?l.at+CK_DAYS*DAY:0};
+const ckDue=()=>Date.now()>=ckDueAt();
+const fmtD=t=>new Date(t).toLocaleDateString('en',{month:'short',day:'numeric'});
+const avg=a=>{const v=a.filter(x=>x!==null&&x!==undefined&&Number.isFinite(+x)).map(Number);return v.length?Math.round(v.reduce((p,q)=>p+q,0)/v.length):null};
+const sname=p=>PH[p]?PH[p][0].replace(/^[^ ]+ in /,''):'';
+/* the one-minute talks are kept on this phone (IndexedDB) so you can hear yourself improve */
+const IDB=(()=>{let p=null;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('accent-lab',1);r.onupgradeneeded=()=>r.result.createObjectStore('rec');r.onsuccess=()=>res(r.result);r.onerror=()=>{p=null;rej(r.error)}}));
+  const tx=(m,f)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction('rec',m),q=f(t.objectStore('rec'));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)}));
+  return{put:(k,v)=>tx('readwrite',s=>s.put(v,k)),get:k=>tx('readonly',s=>s.get(k)),clear:()=>tx('readwrite',s=>s.clear())}})();
+let ckBusy=false,ckMsg=null,ckTick=null,ckLast=null;
+function renderCheck(){const B=$('#ckBody'),c=S.chk;clearInterval(ckTick);
+  if(ckLast)B.innerHTML=ckReport(ckLast);
+  else if(!c){const l=lastCk(),due=ckDue();
+    B.innerHTML=`<h3 style="margin-top:4px">Your check-up</h3>
+    <p style="font-size:16px">Every two weeks, take the same short test: 10 sentences and a one-minute talk. The test never changes, so your scores are fair to compare, and you can hear how your voice has changed.</p>
+    <p class="banner">${!l?'Take your first check-up now. It sets your starting point.':due?`It’s been ${Math.floor((Date.now()-l.at)/DAY)} days since your last check-up. Time for the next one!`:`Your next check-up is on <b>${fmtD(ckDueAt())}</b>. Until then, practice a little every day.`}</p>
+    <div class="row"><button class="btn ${due?'red':''}" data-act="ckStart">${due?'Start the check-up':'Take it early anyway'}</button></div>
+    <p class="mute" style="font-size:14px;margin-top:10px">About 5 minutes, in a quiet place. Read each sentence once at your normal speed, without listening to the coach first: this measures how you speak on your own.</p>`}
+  else{const talk=c.i>=CHECK.length;
+    B.innerHTML=`<div class="shadow"><div class="ckhead"><p class="lbl" style="margin:0">${talk?'Part 2 of 2 · One-minute talk':`Part 1 of 2 · Sentence ${c.i+1} of ${CHECK.length}`}</p><button class="link" data-act="ckLater">Finish later</button></div>
+      ${talk?'':`<div class="dots" aria-hidden="true">${CHECK.map((_,k)=>`<i class="${k<c.i?'on':k===c.i?'cur':''}"></i>`).join('')}</div>`}
+      <p class="cktarget${talk?' q':''}">${esc(talk?TALK:CHECK[c.i][0])}</p>${talk?'<p class="clock" id="ckClock" hidden>0:00</p>':''}
+      <div class="speak"><button class="micbig" id="ckMic" data-act="ckMic" aria-label="Record"${ckBusy?' disabled':''}>${MICSVG}</button><div class="meter" id="ckMeter" aria-hidden="true" hidden>${'<i></i>'.repeat(7)}</div>
+      <p class="miclbl" id="ckTxt">${ckBusy?'Gemini is listening to you…':talk?'Tap and start talking. Tap again when you finish (it stops by itself after 75 seconds).':'Tap, then read it once at your normal speed'}</p></div></div>
+      ${ckMsg?`<p class="${ckMsg.err?'err':'mute'}" style="margin-top:12px">${esc(ckMsg.t)}</p>`:''}`}
+  renderCkHist()}
+async function ckMic(){
+  if(R&&!R.stopped){stopRec('tap');return}
+  if(ckBusy||!S.chk)return;if(!hasKey()){needSetup();return}
+  const c=S.chk,talk=c.i>=CHECK.length,x=talk?{t:'',s:''}:{t:CHECK[c.i][0],s:CHECK[c.i][1]};
+  if(!await startRec({x,meter:'#ckMeter',quiet:talk?6000:1400,max:talk?75000:25000,wait:talk?15000:9000,done:ckDone}))return;
+  $('#ckMic').classList.add('on');$('#ckMeter').hidden=false;$('#ckTxt').textContent=talk?'Listening… tap again when you finish':'Listening… it stops when you finish';
+  if(talk){const t0=Date.now(),cl=$('#ckClock');cl.hidden=false;ckTick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);cl.textContent=Math.floor(s/60)+':'+pad(s%60)},250)}}
+async function ckDone(me,why){clearInterval(ckTick);
+  if(why==='hidden'||!S.chk){renderCheck();return}
+  if(!me.speech){ckMsg={t:'I didn’t hear you. Tap the red button, then speak clearly, close to the phone.',err:1};renderCheck();return}
+  keep(me);const talk=S.chk.i>=CHECK.length;ckBusy=true;ckMsg=null;renderCheck();
+  try{const pcm=resample16(trim(last.x,last.sr),last.sr);
+    if(!talk){const{o,model}=await assess(me.x,b64(wav16(pcm)),{temperature:0}),A=gNorm(o);
+      if(A.speech==='none'||!A.words.length){ckMsg={t:'Gemini couldn’t hear clear speech. Read this sentence again, a little louder.',err:1};return}
+      if(A.speech==='different'){ckMsg={t:`That sounded like a different sentence${A.heard?`: “${A.heard}”`:''}. Read the sentence on the card.`,err:1};return}
+      const c=S.chk;c.res.push({s:Math.round(main(A.sc)),acc:A.sc.acc,flu:A.sc.flu,pro:A.sc.pro,ph:A.words.flatMap(w=>w.ph.map(q=>q.p)),model});c.i++;save();
+      ckMsg={t:`Sentence ${c.i}: ${c.res[c.res.length-1].s}. ${c.i<CHECK.length?'Next one.':'Last part: the one-minute talk.'}`}}
+    else{const{o,model}=await assessTalk(b64(wav16(pcm)),TALK);
+      if(o.speech==='none'){ckMsg={t:'Gemini couldn’t hear clear speech. Try the talk again, close to the phone.',err:1};return}
+      await finishCheck(o,model,pcm)}}
+  catch(e){ckMsg={t:gErr(e),err:1}}
+  finally{ckBusy=false;renderCheck();if(curView==='check')window.scrollTo({top:0})}}
+async function finishCheck(o,model,pcm){const c=S.chk,res=arr(c.res),n=x=>num(x)===null?null:clamp(Math.round(+x),0,100);
+  const t={sounds:n(o.sounds),flow:n(o.flow),melody:n(o.melody),natural:n(o.natural),overall:n(o.overall)};
+  const dur=pcm.length/16000,words=(String(o.heard||'').match(/[A-Za-z0-9'’]+/g)||[]).length,sen=avg(res.map(r=>r.s));
+  const snds={};for(const r of res)for(const p of arr(r.ph))snds[p]=(snds[p]||0)+1;
+  const probs=arr(o.problems).map(obj).map(q=>({p:nIPA(q.target),said:nIPA(q.said),w:String(q.word||'').trim(),n:clamp(Math.round(+q.times||1),1,20),tip:String(q.tip||'').trim()})).filter(q=>q.p);
+  for(const q of probs)snds[q.p]=(snds[q.p]||0)+q.n;
+  const at=Date.now(),rec={at,total:avg([sen,t.overall]),sen,talk:t.overall,acc:avg([avg(res.map(r=>r.acc)),t.sounds]),flu:avg([avg(res.map(r=>r.flu)),t.flow]),pro:avg([avg(res.map(r=>r.pro)),t.melody]),nat:t.natural,
+    wpm:dur>8&&words?Math.round(words/(dur/60)):null,dur:Math.round(dur),snds,tips:arr(o.top_tips).map(x=>String(x).trim()).filter(Boolean).slice(0,3),probs:probs.slice(0,6),heard:String(o.heard||'').slice(0,1500),model,audio:false};
+  try{await IDB.put(at,new Blob([wav16(pcm)],{type:'audio/wav'}));rec.audio=true;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
+  S.checks.push(rec);if(S.checks.length>60)S.checks.shift();S.chk=null;ckLast=rec;ckMsg=null;save();renderNeed()}
+function ckReport(r){const L=S.checks,prev=L[L.indexOf(r)-1]||null;
+  const band=v=>v>=90?'Sounds native.':v>=75?'Clear, with a light accent.':v>=60?'Easy to understand, with a clear accent.':'Still hard to understand in places.';
+  const dl=(a,b)=>a==null||b==null?'':a>b?`<span class="delta">+${a-b}</span>`:a<b?`<span class="delta down">${a-b}</span>`:'<span class="mute">no change</span>';
+  const bars=[['Sounds','acc'],['Smooth flow','flu'],['Rhythm and melody','pro'],['Natural phrasing','nat']];
+  return`<div class="res" style="border-top:0;margin-top:0;padding-top:4px"><p class="lbl">Check-up · ${fmtD(r.at)}</p>
+  <div class="rhead"><div class="ovr"><b>${r.total??'–'}</b><span>check-up</span></div><p><b>${band(r.total||0)}</b> ${prev?`${dl(r.total,prev.total)} since your last check-up on ${fmtD(prev.at)}.`:'This is your starting point. Take the next one in two weeks and compare.'}</p></div>
+  <div class="scores">${bars.map(([l,k])=>{const v=r[k];return`<div class="bar"><span>${l}${prev&&prev[k]!=null&&v!=null?`<small>${dl(v,prev[k])||'&nbsp;'}</small>`:''}</span><div class="track"><i style="width:${v??0}%"></i></div><b>${v??'–'}</b></div>`}).join('')}</div>
+  <p class="mute" style="font-size:15px;margin-top:10px">Sentences ${r.sen??'–'} · One-minute talk ${r.talk??'–'}${r.wpm?` · ${r.wpm} words per minute (relaxed Americans: about 130 to 160)`:''}</p>
+  ${r.tips.length?`<h3>Work on these next</h3><ul class="notes">${r.tips.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+  ${r.probs.length?`<h3>Sounds to fix in your talk</h3><ul class="tips">${r.probs.map(q=>`<li><b class="ipa">/${esc(q.p)}/</b>${sname(q.p)?` as in <b>${esc(sname(q.p))}</b>`:''}${q.w?` · heard in “${esc(q.w)}”`:''}${q.tip?`<br>${esc(q.tip)}`:''}</li>`).join('')}</ul>`:''}
+  <div class="row"><button class="btn ink" data-act="ckClose">Done</button></div></div>`}
+function renderCkHist(){const H=$('#ckHist'),L=S.checks;if(!L.length){H.innerHTML='';return}
+  const tot={};for(const r of L)for(const [p,k] of Object.entries(obj(r.snds)))tot[p]=(tot[p]||0)+(+k||0);
+  const top=Object.entries(tot).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([p])=>p),R6=L.slice(-6);
+  H.innerHTML=`<h3>Your check-ups</h3>${L.length>=2?ckGraph(L):'<p class="mute" style="font-size:15px">After your next check-up, a line here will show your change.</p>'}
+  ${top.length?`<h3>Your hard sounds, check-up by check-up</h3><p class="mute" style="font-size:14px;margin-bottom:8px">How many times each sound was off${R6.length>1?`, from ${fmtD(R6[0].at)} to ${fmtD(R6[R6.length-1].at)}`:''}. Going down means it’s getting better.</p>
+  <ul class="trend">${top.map(p=>`<li><span><b class="ipa">/${esc(p)}/</b>${sname(p)?` <span class="mute">as in ${esc(sname(p))}</span>`:''}</span><b>${R6.map(r=>+obj(r.snds)[p]||0).join(' → ')}</b></li>`).join('')}</ul>`:''}
+  <h3>All results</h3>${L.filter(r=>r.audio).length>=2?'<p class="mute" style="font-size:14px">Play your first talk, then your latest one: it’s the clearest way to hear your progress.</p>':''}
+  ${L.slice().reverse().map(r=>`<div class="ckrow"><div class="ckline"><span><b>${fmtD(r.at)}</b> · ${r.total??'–'}</span><span class="mute" style="font-size:14px">sentences ${r.sen??'–'} · talk ${r.talk??'–'}${r.wpm?` · ${r.wpm} wpm`:''}</span></div>${r.audio?`<button class="link" data-ckplay="${r.at}">Listen to your talk</button><div id="cka${r.at}"></div>`:''}</div>`).join('')}`}
+function ckGraph(L){L=L.slice(-12);const W=320,H=170,pl=12,pr=12,pt=18,pb=22,vals=L.map(r=>r.total??0),lo=Math.max(0,Math.min(50,Math.min(...vals)-10)),hi=100;
+  const X=i=>pl+(L.length===1?(W-pl-pr)/2:i*(W-pl-pr)/(L.length-1)),Y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);let g='';
+  for(const [v,l] of [[90,'90 native'],[75,'75 light accent'],[60,'60 clear accent']])if(v>lo)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${W-pr}" y="${(Y(v)-3).toFixed(1)}" text-anchor="end">${l}</text>`;
+  g+=`<path d="${L.map((r,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(r.total??0).toFixed(1)).join(' ')}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  L.forEach((r,i)=>{const x=X(i).toFixed(1),y=Y(r.total??0);g+=`<circle cx="${x}" cy="${y.toFixed(1)}" r="4" fill="var(--red)"/><text class="pv" x="${x}" y="${(y-8).toFixed(1)}" text-anchor="middle">${r.total??''}</text>`;
+    if(L.length<=6||i%2===0||i===L.length-1)g+=`<text x="${x}" y="${H-6}" text-anchor="${i===0?'start':i===L.length-1?'end':'middle'}">${fmtD(r.at)}</text>`});
+  return`<svg class="cgraph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Check-up scores: ${L.map(r=>fmtD(r.at)+' '+(r.total??'none')).join(', ')}">${g}</svg>`}
+async function ckPlay(at){const box=$('#cka'+at);if(!box)return;if(box.innerHTML){box.innerHTML='';return}
+  try{const b=await IDB.get(at);if(!b)throw 0;stopPlay();box.innerHTML=`<audio controls preload="metadata" src="${URL.createObjectURL(b)}"></audio>`}
+  catch(e){box.innerHTML='<p class="mute" style="font-size:14px">This recording isn’t on this phone anymore.</p>'}}
+
 /* ---------- setup ---------- */
 const rateTxt=r=>(+r).toFixed(2).replace(/0$/,'')+'×';
 function fillSetup(){$('#keyIn').value=KEY.key;$('#l1In').value=S.l1||'';$('#rateIn').value=S.rate;$('#rateOut').textContent=rateTxt(S.rate);$('#sndIn').checked=!!S.snd;
@@ -444,13 +573,15 @@ async function saveKey(){const key=$('#keyIn').value.trim().replace(/\s+/g,''),m
     try{localStorage.setItem('al-key',JSON.stringify(KEY))}catch(e){}
     msg.textContent='Connected. Your key is saved on this phone.';fillModels();renderNeed()}
   catch(e){KEY=old;msg.textContent=gErr(e);renderNeed()}}
-const renderNeed=()=>{$('#needKey').hidden=hasKey()};
+const renderNeed=()=>{$('#needKey').hidden=hasKey();
+  const show=hasKey()&&(!!S.chk||ckDue());$('#ckNote').hidden=!show;
+  if(show)$('#ckNoteTxt').innerHTML=S.chk?'<b>Check-up:</b> you started one. Finish it when you have three minutes.':!lastCk()?'<b>Check-up:</b> take your first one to set your starting point. About 5 minutes.':'<b>Check-up time!</b> It’s been two weeks. See how much you’ve improved.'};
 
 /* ---------- routing ---------- */
-const VIEWS=['practice','progress','setup'];let curView='';
+const VIEWS=['practice','check','progress','setup'];let curView='';
 const vname=v=>VIEWS.includes(v)?v:'practice';
-function go(v){v=vname(v);curView=v;stopPlay();$$('.view').forEach(s=>s.hidden=s.id!=='v-'+v);$$('.tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===v)));
-  if(v==='progress')renderProgress();if(v==='setup')fillSetup();if(v==='practice'){renderSets();renderNeed()}window.scrollTo({top:0})}
+function go(v){v=vname(v);if(R&&!R.stopped)stopRec('hidden');curView=v;stopPlay();$$('.view').forEach(s=>s.hidden=s.id!=='v-'+v);$$('.tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===v)));
+  if(v==='progress')renderProgress();if(v==='check')renderCheck();if(v==='setup')fillSetup();if(v==='practice'){renderSets();renderNeed()}window.scrollTo({top:0})}
 function show(v){go(v);if(location.hash!=='#'+curView)location.hash=curView}
 window.addEventListener('hashchange',()=>{if(vname(location.hash.slice(1))!==curView)go(location.hash.slice(1))});
 
@@ -459,6 +590,8 @@ $('#meter').innerHTML='<i></i>'.repeat(7);
 const ACT={mic:micClick,mic2:()=>{micClick()},play:()=>{const x=cur();if(x)speak(x.t,$('#play'))},slow:()=>{const x=cur();if(x)speak(x.t,$('#slow'),.75)},
   play2:()=>{const x=cur();if(x)speak(x.t,document.querySelector('[data-act="play2"]'))},mine:()=>playMine(document.querySelector('[data-act="mine"]')),
   prev:()=>step(-1),next:()=>step(1),goSetup:()=>show('setup'),saveKey,drill:()=>makeDrill($('#drillBtn')),
+  goCheck:()=>show('check'),ckMic,ckStart:()=>{if(!hasKey()){needSetup();return}S.chk={at:Date.now(),i:0,res:[]};ckMsg=null;ckLast=null;save();renderCheck();window.scrollTo({top:0})},
+  ckLater:()=>{if(R&&!R.stopped)stopRec('hidden');toast('Saved. Come back to finish it any time.');show('practice')},ckClose:()=>{ckLast=null;renderCheck();window.scrollTo({top:0})},
   showKey:()=>{const k=$('#keyIn'),on=k.type==='password';k.type=on?'text':'password';$('#showKeyBtn').textContent=on?'Hide key':'Show key'},
   tryVoice:()=>speak('Hi! Can I get a bottle of water? I’m gonna practice my American accent today.',null),
   addMine:()=>{const v=$('#mineIn').value.trim().replace(/\s+/g,' ');if(!v)return;if(v.length>200){toast('Keep it under 200 characters.');return}
@@ -469,6 +602,7 @@ document.addEventListener('click',e=>{if(AC&&AC.state!=='running')AC.resume().ca
   if(t.dataset.say!==undefined){speak(t.dataset.say,t,+t.dataset.rate||1);return}
   if(t.dataset.wi!==undefined){wordDetail(+t.dataset.wi);return}
   if(t.dataset.ph){phTip(t.dataset.ph);return}
+  if(t.dataset.ckplay){ckPlay(+t.dataset.ckplay);return}
   if(t.dataset.go){setId=t.dataset.go;idx=0;show('practice');renderCard();return}
   if(t.dataset.del!==undefined){S.mine.splice(+t.dataset.del,1);save();idx=Math.min(idx,Math.max(0,S.mine.length-1));renderSets();renderCard();return}
   const a=t.dataset.act;if(ACT[a])ACT[a]()});
@@ -484,7 +618,7 @@ $('#rateIn').addEventListener('change',()=>{save();speak('This is my speaking sp
 $('#sndIn').addEventListener('change',e=>{S.snd=e.target.checked;save();renderCard()});
 let eraseArm=0;
 $('#erase').addEventListener('click',()=>{const b=$('#erase');if(Date.now()-eraseArm>4000){eraseArm=Date.now();b.textContent='Tap again to erase everything, including your key';setTimeout(()=>{b.textContent='Erase all my data'},4000);return}
-  try{['al-state','al-key','al-models','al-voices'].forEach(k=>localStorage.removeItem(k))}catch(e){}S=DEF();KEY={key:''};MODELS=[];b.textContent='Erase all my data';fillSetup();renderHead();renderNeed();toast('All your data and your key were erased.')});
+  try{['al-state','al-key','al-models','al-voices'].forEach(k=>localStorage.removeItem(k))}catch(e){}S=DEF();KEY={key:''};MODELS=[];ckLast=null;ckMsg=null;IDB.clear().catch(()=>{});b.textContent='Erase all my data';fillSetup();renderHead();renderNeed();toast('All your data and your key were erased.')});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(R&&!R.stopped)stopRec('hidden');stopPlay()}});
 if(SS){loadVoices();try{SS.addEventListener('voiceschanged',loadVoices)}catch(e){SS.onvoiceschanged=loadVoices}}
 

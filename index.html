@@ -50,7 +50,7 @@ h1{font-size:clamp(30px,8vw,44px);font-weight:800}
 .ringtxt b{font-size:24px;font-stretch:116%}
 .ringtxt span{font-size:12px}
 .tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
-.tabs .in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 max(3vw,8px)}
+.tabs .in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0 max(3vw,8px)}
 .tab{appearance:none;border:0;background:none;min-height:52px;font-weight:700;font-size:16px;color:var(--mute);border-bottom:3px solid transparent;padding:0 4px}
 .tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
 main{max-width:720px;margin:0 auto;padding:16px max(4vw,14px) calc(48px + env(safe-area-inset-bottom))}
@@ -157,6 +157,20 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
 .mine{list-style:none;padding:0;margin:10px 0 0}
 .mine li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .err{color:var(--rtext);margin-top:10px}
+.ckhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ckhead .link{min-height:32px;padding:0}
+.cktarget{font-size:clamp(22px,6vw,28px);font-weight:700;line-height:1.3;margin:12px 0 4px}
+.cktarget.q{font-size:19px;font-weight:600}
+.clock{font-size:40px;font-weight:800;font-stretch:118%;font-variant-numeric:tabular-nums;line-height:1;text-align:center;margin-top:14px}
+.dots{display:flex;gap:6px;margin-top:10px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--red)}.dots i.cur{background:var(--ink)}
+.cgraph{width:100%;height:auto;display:block;margin-top:4px}
+.cgraph text{font-size:10px;fill:var(--mute)}.cgraph .pv{font-size:12px;font-weight:800;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.delta{font-weight:800;color:var(--ok)}.delta.down{color:var(--rtext)}
+.ckrow{padding:10px 0;border-bottom:1px solid var(--line)}
+.ckline{display:flex;justify-content:space-between;gap:4px 12px;align-items:baseline;flex-wrap:wrap}
+.ckrow audio{width:100%;margin-top:6px}
+.trend{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:15px}
+.trend li{display:flex;justify-content:space-between;gap:12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,30px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-size:15px;opacity:0;pointer-events:none;transition:.25s;max-width:min(92vw,480px);z-index:9}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.form{grid-template-columns:minmax(0,1fr)}.rhead{align-items:flex-start}.hist li{flex-direction:column;gap:2px}}
@@ -179,6 +193,7 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
 </header>
 <nav class="tabs" aria-label="Sections"><div class="in" role="tablist">
   <button class="tab" role="tab" data-tab="practice">Practice</button>
+  <button class="tab" role="tab" data-tab="check">Check-up</button>
   <button class="tab" role="tab" data-tab="progress">Progress</button>
   <button class="tab" role="tab" data-tab="setup">Setup</button>
 </div></nav>
@@ -187,6 +202,10 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
     <div class="notice" id="needKey" hidden>
       <p><b>One-time setup:</b> add your free Gemini key so the lab can hear you.</p>
       <button class="btn red" data-act="goSetup">Set it up</button>
+    </div>
+    <div class="notice" id="ckNote" hidden>
+      <p id="ckNoteTxt"></p>
+      <button class="btn red" data-act="goCheck">Go to the check-up</button>
     </div>
     <div class="lsel"><label>Lesson<select id="lesson"></select></label></div>
     <div class="tipc"><h3 id="lsName"></h3><p id="lsTip"></p></div>
@@ -210,6 +229,11 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
     </div>
     <div id="result" aria-live="polite"></div>
     <div class="row"><button class="btn" data-act="prev">Previous</button><button class="btn" data-act="next">Next sentence</button></div>
+  </section>
+
+  <section class="view" id="v-check" hidden>
+    <div id="ckBody"></div>
+    <div class="card" id="ckHist"></div>
   </section>
 
   <section class="view" id="v-progress" hidden>
@@ -247,7 +271,7 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
     <div class="row"><button class="btn red" data-act="saveKey">Save and test</button><button class="link" data-act="showKey" id="showKeyBtn">Show key</button></div>
     <p class="mute" id="keyMsg" style="font-size:15px;margin-top:8px"></p>
     <p class="mute" style="font-size:14px;margin-top:6px">Your key is saved only on this phone and is sent only to Google. Your first language helps Gemini spot the mistakes people with that language usually make.</p>
-    <p class="mute" style="font-size:14px;margin-top:6px"><b>Privacy:</b> each recording is sent to Google to be checked; this app never saves it. On Google's free tier, Google may use what you send to improve its products, and people at Google may review it.</p>
+    <p class="mute" style="font-size:14px;margin-top:6px"><b>Privacy:</b> each recording is sent to Google to be checked. Practice recordings aren't kept; your one-minute check-up talks are kept on this phone only, so you can hear your progress. On Google's free tier, Google may use what you send to improve its products, and people at Google may review it.</p>
     <div class="card">
       <h3>Coach voice</h3>
       <div class="form">
@@ -265,7 +289,7 @@ input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
     </div>
     <div class="card">
       <h3>Your data</h3>
-      <p class="mute" style="font-size:15px">Scores and sentences are kept in this browser on this phone. Recordings aren't saved: each one is sent to Google only to be checked.</p>
+      <p class="mute" style="font-size:15px">Scores, sentences and your one-minute check-up talks are kept in this browser on this phone. Practice recordings aren't kept: each one is sent to Google only to be checked. Add the app to your Home Screen so iPhone doesn't clear this data.</p>
       <div class="row"><button class="link" id="erase">Erase all my data</button></div>
     </div>
   </section>
