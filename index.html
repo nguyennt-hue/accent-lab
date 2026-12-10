@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://generativelanguage.googleapis.com; media-src 'self' blob: data:; img-src 'self' data: blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://generativelanguage.googleapis.com https://texttospeech.googleapis.com; media-src 'self' blob: data:; img-src 'self' data: blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -523,8 +523,22 @@ details.card{border-top:1px solid var(--line);padding-top:6px}
         <label class="tog full" style="color:var(--ink)"><input type="checkbox" id="sndIn"> Show the sounds-like spelling</label>
       </div>
       <div class="row"><button class="btn" data-act="tryVoice">Hear this voice</button></div>
-      <div class="ckentry due" id="devNote" hidden style="margin-top:12px"><div><b>Your phone has only its basic, robotic voices.</b> Download a natural one: open iPhone <b>Settings → Accessibility → Spoken Content</b> (called <b>Read &amp; Speak</b> on newer iPhones) <b>→ Voices → English</b>. Pick <b>Evan</b> or <b>Nathan</b> for a man, or <b>Ava</b> or <b>Zoe</b> for a woman, and download the <b>Premium</b> or <b>Enhanced</b> version. Then close this app fully and open it again.</div></div>
-      <p class="mute" style="font-size:14px;margin-top:10px">The named voices come from Gemini and sound like real Americans. They use your free Gemini key, which allows about 10 new sentences a day; replays are free. The phone’s own voice is free and unlimited and works offline. It sounds natural only if you download a <b>Premium</b> or <b>Enhanced</b> voice (iPhone <b>Settings → Accessibility → Spoken Content → Voices → English</b>). The best one you have is picked first, with men’s voices before women’s.</p>
+      <div class="ckentry due" id="devNote" hidden style="margin-top:12px"><div><b>On iPhone, web apps only get the basic voices,</b> even if you download better ones in Settings. For a natural voice, pick Puck or another natural voice above.</div></div>
+      <h3 style="margin-top:22px">Unlimited natural voice</h3>
+      <p class="mute" style="font-size:15px;margin-top:4px">A Google Cloud voice key reads every sentence, phrase and Talk reply in the natural voice you picked. About 1 million characters a month are free, which is around 20,000 sentences.</p>
+      <details class="fold" id="ckeyHow" style="margin-bottom:14px"><summary><b>How to get a voice key (about 5 minutes)</b><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <ol class="steps" style="font-size:15px;margin-top:6px">
+          <li>Open <b>console.cloud.google.com</b> and sign in. Open the project list at the top, tap <b>New project</b>, and name it <b>Accent voice</b>. Use a new project, not the one your Gemini key is in, so Gemini stays free.</li>
+          <li>Go to <b>Billing</b> and link a billing account with your card. You aren’t charged unless you go past the free amount. To be safe, also set a $1 alert under <b>Budgets &amp; alerts</b>.</li>
+          <li>Go to <b>APIs &amp; Services → Library</b>, search for <b>Cloud Text-to-Speech API</b>, and tap <b>Enable</b>.</li>
+          <li>Go to <b>APIs &amp; Services → Credentials → Create credentials → API key</b>. Then edit the key: under <b>Application restrictions</b> choose <b>Websites</b> and add <b id="ckOrigin"></b>. Under <b>API restrictions</b> choose <b>Restrict key</b> and tick <b>Cloud Text-to-Speech API</b>. Save.</li>
+          <li>Copy the key, paste it below, and tap <b>Save and test</b>.</li>
+        </ol>
+      </details>
+      <div class="form"><label class="full">Google Cloud voice key<input type="password" id="ckeyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your voice key here"></label></div>
+      <div class="row"><button class="btn red" data-act="saveCKey">Save and test</button><button class="link" data-act="delCKey" id="delCKeyBtn" hidden>Remove key</button></div>
+      <p class="mute" id="ckeyMsg" style="font-size:15px;margin-top:8px"></p>
+      <p class="mute" style="font-size:14px;margin-top:10px">Without a voice key, the natural voices use your Gemini key: about 10 new sentences a day, and the Talk replies use the phone’s voice. Each sentence is saved on this phone after the first time, so replays are free. When no natural voice is available, the phone’s own voice reads.</p>
     </div>
     <div class="card">
       <h3>Your data</h3>
@@ -540,8 +554,8 @@ details.card{border-top:1px solid var(--line);padding-top:6px}
   <button class="tab" role="tab" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Progress</span></button>
 </div></nav>
 <div id="toast" role="status"></div>
-<script src="lessons.js?v=12"></script>
-<script src="topics.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="lessons.js?v=13"></script>
+<script src="topics.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

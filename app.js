@@ -14,12 +14,14 @@ const ptDay=()=>{try{return new Date().toLocaleDateString('en-CA',{timeZone:'Ame
 const SPK='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 
 /* ---------- saved data (this phone only) ---------- */
-const DEF=()=>({voice:'',gv:'device',gvPick:false,rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:'',checks:[],chk:null,lvl:'B1',lang:'English',auto:true,daily:{},notes:[],hist:[],phr:{}});
+const DEF=()=>({voice:'',gv:'Puck',gvPick:false,rate:1,snd:true,model:'auto',l1:'',att:[],snds:{},wd:{},days:{},use:{},cnt:{},ex:{},mine:[],pos:{},drill:[],drillFor:'',checks:[],chk:null,lvl:'B1',lang:'English',auto:true,daily:{},notes:[],hist:[],phr:{}});
 let S=DEF();
-try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||''),checks:arr(j.checks).filter(r=>r&&r.at).map(r=>({snds:{},tips:[],probs:[],...r})),chk:j.chk&&typeof j.chk==='object'&&Array.isArray(j.chk.res)?j.chk:null,daily:obj(j.daily),notes:arr(j.notes).filter(n=>n&&n.better),hist:arr(j.hist),phr:obj(j.phr),gv:String(j.gv||'device')};if(!S.gvPick)S.gv='device'/* the phone's own voice is the default; a voice picked in Setup is kept */}catch(e){}
+try{const j=obj(JSON.parse(localStorage.getItem('al-state')));S={...DEF(),...j,att:arr(j.att),snds:obj(j.snds),wd:obj(j.wd),days:obj(j.days),use:obj(j.use),cnt:obj(j.cnt),ex:obj(j.ex),mine:arr(j.mine).map(String),pos:obj(j.pos),drill:arr(j.drill),drillFor:String(j.drillFor||''),checks:arr(j.checks).filter(r=>r&&r.at).map(r=>({snds:{},tips:[],probs:[],...r})),chk:j.chk&&typeof j.chk==='object'&&Array.isArray(j.chk.res)?j.chk:null,daily:obj(j.daily),notes:arr(j.notes).filter(n=>n&&n.better),hist:arr(j.hist),phr:obj(j.phr),gv:String(j.gv||'Puck')};if(!S.gvPick)S.gv='Puck'/* a natural voice is the default; a voice picked in Setup is kept */}catch(e){}
 const save=()=>{try{localStorage.setItem('al-state',JSON.stringify(S))}catch(e){toast('This phone’s storage is full.')}};
 let KEY={key:''};try{const k=obj(JSON.parse(localStorage.getItem('al-key')));if(typeof k.key==='string')KEY={key:k.key}}catch(e){}
 const hasKey=()=>!!KEY.key;
+let CKEY='';try{CKEY=String(obj(JSON.parse(localStorage.getItem('al-ckey'))).key||'')}catch(e){}
+const hasCKey=()=>!!CKEY;
 /* ---------- lessons (shared with the Speaking Coach) ---------- */
 const n1=x=>Array.isArray(x)?{t:String(x[0]||''),s:String(x[1]||'')}:typeof x==='string'?{t:x,s:''}:{t:String(obj(x).t||''),s:String(obj(x).s||'')};
 const LESSONS=arr(window.LESSONS).map(l=>({...l,s:arr(l.s).map(n1)}));
@@ -209,7 +211,7 @@ const voice=()=>VOICES.find(v=>v.voiceURI===S.voice&&okV(v))||VOICES.find(okV)||
 function stopPlay(){const p=playing;playing=null;if(p){if(p.tts){clearTimeout(p.guard);clearTimeout(p.watch);try{SS.cancel()}catch(e){}}else if(p.el){try{p.el.pause()}catch(e){}}else{try{p.src.stop()}catch(e){}}if(p.btn)p.btn.classList.remove('on')}lamp()}
 function speak(text,btn,mul,retry,dev){if(!text)return;
   if(btn&&playing&&playing.btn===btn&&!retry){stopPlay();return}
-  if(!dev&&!retry&&gemOn()){sayGem(text,btn,mul);return}
+  if(!dev&&!retry&&natOn(talkSay)){sayGem(text,btn,mul,talkSay);return}
   if(!SS){toast('This browser has no built-in voices.');return}
   const had=!!(playing&&playing.tts);stopPlay();audioMode('playback');
   /* clear the speech queue only when something is in it: iPhone Safari drops a sentence that starts right after a clear,
@@ -247,6 +249,8 @@ let TTSM=[];try{TTSM=arr(JSON.parse(localStorage.getItem('al-tts'))).map(String)
 function rankTts(L){return[...new Set(L.filter(n=>/^gemini-.*tts/.test(n)))].sort((a,b)=>(/pro/.test(a)-/pro/.test(b))||(ver(b)-ver(a))||(/preview/.test(a)-/preview/.test(b))||a.localeCompare(b)).slice(0,4)}
 const gvName=()=>(GV.find(g=>g[0]===S.gv)||GV[0])[0];
 const gemOn=()=>hasKey()&&S.gv!=='device'&&S.ttsOut!==ptDay();
+const natOn=talk=>S.gv!=='device'&&((hasCKey()&&!cloudBad)||(!talk&&gemOn()));
+let talkSay=false;/* set while a Talk reply is read */
 const TC=new Map(),ttsCool={};let ttsListed=false,ttsWarned=false;
 const ttsKey=t=>'tts3|'+gvName()+'|'+t;
 /* clean the reading before it plays: cut the quiet tail and any short noise burst after the last word,
@@ -303,19 +307,55 @@ function playEl(c,r,btn){stopPlay();audioMode('playback');if(elURL)URL.revokeObj
   const done=()=>{if(playing===me){playing=null;if(btn)btn.classList.remove('on');lamp()}};
   AEL.onended=done;AEL.onerror=done;AEL.src=elURL;AEL.defaultPlaybackRate=r;AEL.playbackRate=r;
   AEL.play().then(()=>{AEL.playbackRate=r}).catch(()=>{done();playBuf(pcmBuf(new Uint8Array(c.pcm),c.rate),btn)})}
-async function sayGem(text,btn,mul){stopPlay();const a=ac();audioMode('playback');try{a.resume()}catch(e){}/* wake the player inside the tap, or iPhone stays silent */
-  const r=clamp((mul||1)*(+S.rate||1),.5,1.5),slowly=Math.abs(r-1)>.01,k=ttsKey(text);
+
+/* ---------- Google Cloud Text-to-Speech: the same natural voices, about 1 million free characters a month ---------- */
+let cloudBad='';/* why the voice key failed, so it isn't tried on every tap */
+async function cloudFetch(text,key){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),30000);
+  try{const r=await fetch('https://texttospeech.googleapis.com/v1/text:synthesize',{method:'POST',
+      headers:{'Content-Type':'application/json','X-Goog-Api-Key':key||CKEY},
+      body:JSON.stringify({input:{text},voice:{languageCode:'en-US',name:'en-US-Chirp3-HD-'+gvName()},audioConfig:{audioEncoding:'LINEAR16',sampleRateHertz:24000}}),
+      signal:ctl.signal,cache:'no-store',referrerPolicy:'strict-origin'/* lets a key locked to this website work */});
+    let j=null,raw='';try{raw=await r.text();j=JSON.parse(raw)}catch(e){}
+    if(!r.ok){const e=obj(obj(j).error);throw{http:r.status,msg:String(e.message||''),raw:raw.slice(0,3000)}}
+    const d=String(obj(j).audioContent||'');if(!d)throw{msg:'no audio'};
+    const bin=atob(d),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return unwav(u8,24000)}
+  catch(e){if(e&&(e.http||e.msg==='no audio'))throw e;throw{net:true,abort:!!(e&&e.name==='AbortError'),msg:String(e&&e.message||e)}}
+  finally{clearTimeout(t)}}
+function cloudWhy(e){const t=((e&&e.msg)||'')+' '+((e&&e.raw)||''),h=e&&e.http;
+  if(/API_KEY_INVALID|API key not valid/i.test(t))return'That key isn’t valid. Copy it again from Google Cloud.';
+  if(/REFERRER|REFERER|referer|referrer/i.test(t))return`This key is locked to other websites. In Google Cloud, add ${location.origin}/* to the key’s website list.`;
+  if(/billing/i.test(t))return'Turn on billing for this Google Cloud project: Billing → Link a billing account.';
+  if(/SERVICE_DISABLED|has not been used|is disabled|not been enabled/i.test(t))return'Turn on the Cloud Text-to-Speech API for this project (APIs & Services → Library), wait a minute, then try again.';
+  if(/API_KEY_SERVICE_BLOCKED|are blocked/i.test(t))return'This key isn’t allowed to use Text-to-Speech. In the key’s API restrictions, add Cloud Text-to-Speech API.';
+  if(h===429)return'Google Cloud is busy or over its limit right now. Try again in a minute.';
+  if(e&&e.net)return'Couldn’t reach Google Cloud. Check your internet.';
+  return'Google Cloud said: '+((e&&e.msg)||('error '+h))}
+const cloudFatal=e=>{const h=e&&e.http;return h===401||h===403||/API_KEY_INVALID|API key not valid/i.test(((e&&e.msg)||'')+((e&&e.raw)||''))};
+async function saveCKey(){const key=$('#ckeyIn').value.trim().replace(/\s+/g,''),msg=$('#ckeyMsg');
+  if(!key){msg.textContent='Paste your voice key first.';return}
+  msg.textContent='Testing…';stopPlay();try{ac().resume()}catch(e){}
+  try{const f=await cloudFetch('Hi! This is your new coach voice. Ready to practice?',key);
+    CKEY=key;cloudBad='';try{localStorage.setItem('al-ckey',JSON.stringify({key}))}catch(e){}
+    if(S.gv==='device'){S.gv='Puck';save()}fillSetup();
+    $('#ckeyMsg').textContent='Connected. Your voice key is saved on this phone.';playBuf(pcmBuf(f.u8,f.rate),null)}
+  catch(e){msg.textContent=cloudWhy(e)}}
+function delCKey(){CKEY='';cloudBad='';try{localStorage.removeItem('al-ckey')}catch(e){}fillSetup();toast('Voice key removed.')}
+async function sayGem(text,btn,mul,talk){stopPlay();const a=ac();audioMode('playback');try{a.resume()}catch(e){}/* wake the player inside the tap, or iPhone stays silent */
+  const r=clamp((mul||1)*(+S.rate||1),.5,1.5),slowly=Math.abs(r-1)>.01,kc='ct1|'+gvName()+'|'+text,kg=ttsKey(text);
   if(slowly){try{if(!SILENT)SILENT=URL.createObjectURL(new Blob([wav16(new Int16Array(800))],{type:'audio/wav'}));AEL.onended=AEL.onerror=null;AEL.src=SILENT;AEL.play().catch(()=>{})}catch(e){}}
   const me={gem:true,loading:true,btn};playing=me;if(btn)btn.classList.add('on');lamp();
-  try{let c=TC.get(k);
-    if(!c){c=await IDB.get(k).catch(()=>null);
-      if(!c||!c.pcm){if(!TTSM.length&&!ttsListed){ttsListed=true;try{await listModels()}catch(e){}}
-        const f=await ttsFetch(text);c={rate:f.rate,pcm:f.u8.buffer.slice(f.u8.byteOffset,f.u8.byteOffset+f.u8.byteLength)};IDB.put(k,c).catch(()=>{})}
-      TC.set(k,c);if(TC.size>80)TC.delete(TC.keys().next().value)}
+  try{let c=TC.get(kc);
+    if(!c){c=await IDB.get(kc).catch(()=>null);if(!c||!c.pcm)c=await IDB.get(kg).catch(()=>null);
+      if(!c||!c.pcm){let f=null,k=kc,err=null;
+        if(hasCKey()&&!cloudBad){try{f=await cloudFetch(text)}catch(e){err=e;if(cloudFatal(e)){cloudBad=cloudWhy(e);toast('Google Cloud voice: '+cloudBad);ttsWarned=true}}}
+        if(!f&&!talk&&gemOn()){if(!TTSM.length&&!ttsListed){ttsListed=true;try{await listModels()}catch(e){}}f=await ttsFetch(text);k=kg}
+        if(!f)throw err||{msg:'no voice'};
+        c={rate:f.rate,pcm:f.u8.buffer.slice(f.u8.byteOffset,f.u8.byteOffset+f.u8.byteLength)};IDB.put(k,c).catch(()=>{})}
+      TC.set(kc,c);if(TC.size>80)TC.delete(TC.keys().next().value)}
     if(playing!==me)return;playing=null;
     if(slowly)playEl(c,r,btn);else playBuf(pcmBuf(new Uint8Array(c.pcm),c.rate),btn)}
   catch(e){if(playing!==me)return;playing=null;if(btn)btn.classList.remove('on');lamp();
-    if(!ttsWarned){ttsWarned=true;toast(S.ttsOut===ptDay()?'Gemini’s voice used up today’s free limit, so the built-in voice reads until tomorrow.':'Couldn’t reach Gemini’s voice, so the built-in voice is reading for now.')}
+    if(!ttsWarned){ttsWarned=true;toast(hasCKey()?'Couldn’t reach the Google Cloud voice, so the phone’s voice is reading for now.':S.ttsOut===ptDay()?'Gemini’s voice used up today’s free limit, so the phone’s voice reads until tomorrow.':'Couldn’t reach Gemini’s voice, so the phone’s voice is reading for now.')}
     speak(text,btn,mul,false,true)}}
 
 /* ---------- listening: record on the phone, then send the clip to Gemini ---------- */
@@ -792,7 +832,7 @@ function renderLog(){const sc=scen(),L=$('#log');
   if(!T.turns.length){L.innerHTML=tBusy?'<div class="msg p typing" aria-label="Thinking"><i></i><i></i><i></i></div>':`<div class="empty"><p class="lbl" style="margin:0">${esc(sc.name)}</p><h2>${esc(sc.desc)}</h2><p class="mute" style="font-size:15px">The coach speaks first. Tap the red button and answer out loud: Gemini hears you, replies, and shows how an American would say it.</p><button class="btn red" data-act="start">Start talking</button></div>`;return}
   L.innerHTML=T.turns.map((t,i)=>t.r==='p'?pBubble(t.text):lBubble(t,i===T.turns.length-1)).join('')+(tBusy?'<div class="msg p typing" aria-label="Thinking"><i></i><i></i><i></i></div>':'')}
 const scrollEnd=()=>{if(curView==='talk')requestAnimationFrame(()=>window.scrollTo({top:document.body.scrollHeight}))};
-function speakLast(){if(!S.auto)return;const b=$$('#log .msg.p .spk').pop();if(b)speak(b.dataset.say,b)}
+function speakLast(){if(!S.auto)return;const b=$$('#log .msg.p .spk').pop();if(b){talkSay=true;try{speak(b.dataset.say,b)}finally{talkSay=false}}}
 function setTalkMic(st){const b=$('#talkMic');b.classList.toggle('on',st==='rec');b.disabled=st==='busy';$('#talkMeter').hidden=st!=='rec';
   $('#talkTxt').textContent=st==='rec'?'Listening… it sends when you pause':st==='busy'?'Gemini is listening to you…':T.turns.length?'Tap and answer out loud':'Tap to start the conversation';
   b.setAttribute('aria-label',st==='rec'?'Stop and send':'Answer out loud');lamp()}
@@ -955,13 +995,15 @@ function renderCkEntry(){const l=lastCk(),due=ckDue(),E=$('#ckEntry');
 const rateTxt=r=>(+r).toFixed(2).replace(/0$/,'')+'×';
 function fillSetup(){$('#lvlIn').value=S.lvl;$('#langIn').value=S.lang;$('#autoIn').checked=!!S.auto;$('#keyIn').value=KEY.key;$('#l1In').value=S.l1||'';$('#rateIn').value=S.rate;$('#rateOut').textContent=rateTxt(S.rate);$('#sndIn').checked=!!S.snd;
   $('#keyMsg').textContent=hasKey()?'Connected. Your key is saved on this phone.':'';fillModels();fillVoices();
-  $('#gvIn').innerHTML='<optgroup label="This phone"><option value="device">Phone’s own voice (free, unlimited, offline)</option></optgroup>'
-    +'<optgroup label="Gemini voices (about 10 new sentences a day)">'+GV.map(g=>`<option value="${g[0]}">${esc(g[1])}</option>`).join('')+'</optgroup>';$('#gvIn').value=S.gv==='device'?'device':gvName()}
+  $('#gvIn').innerHTML='<optgroup label="Natural voices">'+GV.map(g=>`<option value="${g[0]}">${esc(g[1])}</option>`).join('')+'</optgroup>'
+    +'<optgroup label="This phone"><option value="device">Phone’s own voice (basic, works offline)</option></optgroup>';
+  $('#ckeyIn').value=CKEY;$('#ckeyMsg').textContent=hasCKey()?(cloudBad||'Connected. Your voice key is saved on this phone.'):'';$('#delCKeyBtn').hidden=!hasCKey();
+  $('#ckOrigin').textContent=location.origin+'/*';$('#ckeyHow').open=!hasCKey();$('#gvIn').value=S.gv==='device'?'device':gvName()}
 function fillModels(){const L=MODELS.length?MODELS:[];$('#modelIn').innerHTML='<option value="auto">Automatic (recommended)</option>'+L.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('');
   $('#modelIn').value=L.includes(S.model)?S.model:'auto'}
 function fillVoices(){const el=$('#voiceIn'),note=$('#devNote');
   const good=VOICES.some(v=>vq(v)),apple=/iPhone|iPad|Macintosh/.test(navigator.userAgent)&&VOICES.some(v=>/com\.apple/i.test(v.voiceURI||''));
-  if(note){note.hidden=good||!apple;}
+  if(note){note.hidden=good||!apple||S.gv!=='device';}
   if(!VOICES.length){el.innerHTML='<option value="">Default American voice</option>';return}
   el.innerHTML=VOICES.map(v=>{const q=vq(v),nm=v.name.replace(/ - English \(United States\)$/,'');return`<option value="${esc(v.voiceURI)}">${esc(nm+(q&&!nm.includes(q)?` (${q})`:''))}</option>`}).join('');
   const v=voice();el.value=v?v.voiceURI:''}
@@ -1000,6 +1042,7 @@ const ACT={mic:micClick,mic2:()=>{micClick()},play:()=>{const x=cur();if(x)speak
   dOther:()=>{let id;do{id=Math.floor(Math.random()*TOP.length)}while(id===shownId||id===topicFor());showTopic(id,'Extra topic')},
   dBack:()=>showTopic(topicFor()),
   nbPractice:()=>{if(!S.notes.length){toast('No corrections saved yet.');return}startSet('notebook')},
+  saveCKey,delCKey,
   showKey:()=>{const k=$('#keyIn'),on=k.type==='password';k.type=on?'text':'password';$('#showKeyBtn').textContent=on?'Hide key':'Show key'},
   tryVoice:()=>speak('Hi! Can I get a bottle of water? I’m gonna practice my American accent today.',null),
   addMine:()=>{const v=$('#mineIn').value.trim().replace(/\s+/g,' ');if(!v)return;if(v.length>200){toast('Keep it under 200 characters.');return}
@@ -1007,7 +1050,7 @@ const ACT={mic:micClick,mic2:()=>{micClick()},play:()=>{const x=cur();if(x)speak
 document.addEventListener('click',e=>{if(AC&&AC.state!=='running')AC.resume().catch(()=>{});
   const t=e.target.closest('button,[data-say]');if(!t||t.disabled)return;
   if(t.dataset.tab){show(t.dataset.tab);return}
-  if(t.dataset.say!==undefined){speak(t.dataset.say,t,+t.dataset.rate||1);return}
+  if(t.dataset.say!==undefined){talkSay=!!t.closest('#log');try{speak(t.dataset.say,t,+t.dataset.rate||1)}finally{talkSay=false}return}
   if(t.dataset.wi!==undefined){wordDetail(+t.dataset.wi);return}
   if(t.dataset.ph){phTip(t.dataset.ph);return}
   if(t.dataset.ckplay){ckPlay(+t.dataset.ckplay);return}
@@ -1023,7 +1066,7 @@ $('#hideTxt').addEventListener('change',()=>renderCard());
 for(const id of ['#target','#snd'])$(id).addEventListener('click',()=>{$('#target').classList.remove('hid');$('#snd').classList.remove('hid')});
 $('#mineIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ACT.addMine()}});
 $('#voiceIn').addEventListener('change',e=>{S.voice=e.target.value;save();speak('Hi! This is how I sound.',null,1,false,true)});
-$('#gvIn').addEventListener('change',e=>{S.gv=e.target.value;S.gvPick=true;save();if(S.gv!=='device'&&!hasKey())toast('Add your Gemini key above to hear this voice.');speak('Hi! I’m gonna help you sound more natural. Ready to practice?',null)});
+$('#gvIn').addEventListener('change',e=>{S.gv=e.target.value;S.gvPick=true;save();if(S.gv!=='device'&&!hasKey()&&!hasCKey())toast('Add a Google Cloud voice key below, or your Gemini key above, to hear this voice.');speak('Hi! I’m gonna help you sound more natural. Ready to practice?',null)});
 $('#modelIn').addEventListener('change',e=>{S.model=e.target.value;save()});
 $('#langIn').innerHTML=LANGS.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');
 $('#lvlIn').addEventListener('change',e=>{S.lvl=e.target.value;save()});
@@ -1036,7 +1079,7 @@ $('#rateIn').addEventListener('change',()=>{save();speak('This is my speaking sp
 $('#sndIn').addEventListener('change',e=>{S.snd=e.target.checked;save();renderCard()});
 let eraseArm=0;
 $('#erase').addEventListener('click',()=>{const b=$('#erase');if(Date.now()-eraseArm>4000){eraseArm=Date.now();b.textContent='Tap again to erase everything, including your key';setTimeout(()=>{b.textContent='Erase all my data'},4000);return}
-  try{['al-state','al-key','al-models','al-voices','al-talk','al-mk','al-tts'].forEach(k=>localStorage.removeItem(k))}catch(e){}S=DEF();T={sc:'daily',custom:'',di:null,turns:[]};talkAudio=null;extra={};MK={};lastModel='';lastLines=[];KEY={key:''};MODELS=[];TTSM=[];TC.clear();ckLast=null;ckMsg=null;IDB.clear().catch(()=>{});b.textContent='Erase all my data';fillSetup();renderHead();renderNeed();renderDay();renderChips();renderLog();toast('All your data and your key were erased.')});
+  try{['al-state','al-key','al-models','al-voices','al-talk','al-mk','al-tts','al-ckey'].forEach(k=>localStorage.removeItem(k))}catch(e){}S=DEF();T={sc:'daily',custom:'',di:null,turns:[]};talkAudio=null;extra={};MK={};lastModel='';lastLines=[];KEY={key:''};CKEY='';cloudBad='';MODELS=[];TTSM=[];TC.clear();ckLast=null;ckMsg=null;IDB.clear().catch(()=>{});b.textContent='Erase all my data';fillSetup();renderHead();renderNeed();renderDay();renderChips();renderLog();toast('All your data and your key were erased.')});
 let lastDay=dayKey();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(R&&!R.stopped)stopRec('hidden');stopPlay();return}
   if(dayKey()!==lastDay){lastDay=dayKey();if(!shownLabel)shownId=topicFor();renderHead();renderDay()}});
